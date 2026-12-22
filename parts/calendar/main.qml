@@ -38,12 +38,27 @@ Text {
 
             DayOfWeekRow {
                 width: parent.width
+                delegate: Text {
+                    required property string shortName
+                    text: shortName
+                    color: "#a6adc8"
+                    horizontalAlignment: Text.AlignHCenter
+                }
             }
 
             MonthGrid {
                 width: parent.width
                 month: time.date.getMonth()
                 year: time.date.getFullYear()
+                delegate: Text {
+                    required property var model
+                    text: model.day
+                    color: model.today ? "#89b4fa" : "#cdd6f4"
+                    font.bold: model.today
+                    opacity: model.month === time.date.getMonth() ? 1 : 0.35
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
             }
         }
     }
