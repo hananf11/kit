@@ -70,7 +70,30 @@ label = "Show week numbers"
 default = false
 ```
 
-Kit passes them to the part's `settings` property. The theme cannot take settings yet.
+Kit passes them to the part's `settings` property.
+
+## Themes
+
+```bash
+kit theme list                 # dusk (default), midnight, daylight and yours
+kit theme set daylight         # checked headless first
+kit theme import mine.toml     # copies it to ~/.config/kit/themes/
+```
+
+A theme is data only, so it cannot run anything:
+
+```toml
+background = "#221f2b"
+surface = "#35303f"
+text = "#f2e9e1"
+muted = "#b8aec2"
+accent = "#f6b76b"
+font-size = 14   # optional, 10 to 18
+radius = 12      # optional, 0 to 24
+bar-height = 36  # optional, 28 to 64
+```
+
+Text that is hard to read is rejected. That check does not account for the wallpaper showing through a translucent bar. Themes style Kit's shell, not your apps.
 
 ## Scanning updates
 

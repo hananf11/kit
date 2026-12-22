@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Screenshot the parts in this checkout in the invisible sandbox, never the real screen.
-# Usage: scripts/shot [calendar]   (naming a popup opens it)
+# Usage: [KIT_THEME=name] scripts/shot [calendar]   (naming a popup opens it)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/dev-env
@@ -14,8 +14,9 @@ trap 'rm -rf "$tmp"' EXIT
 export HOME=$tmp/home XDG_DATA_HOME=$tmp/data XDG_CONFIG_HOME=$tmp/config
 mkdir -p "$HOME"
 "$kit" init >/dev/null
-# `try` needs a draft; an unchanged theme draft previews the shell as it is.
-part=${1:-theme}
+# `try` needs a draft; an unchanged bar draft previews the shell as it is.
+if [ -n "${KIT_THEME:-}" ]; then "$kit" theme set "$KIT_THEME" >/dev/null; fi
+part=${1:-bar}
 "$kit" fork "$part" >/dev/null
 if [ "${1:-}" = calendar ]; then
   sed -i 's/id: popup$/id: popup\n        Timer { running: true; interval: 500; onTriggered: popup.visible = true }/' \

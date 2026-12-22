@@ -1,0 +1,6 @@
+# Warm dusk tones, picked to sit with the default wallpaper.
+background = "#221f2b"
+surface = "#35303f"
+text = "#f2e9e1"
+muted = "#b8aec2"
+accent = "#f6b76b"

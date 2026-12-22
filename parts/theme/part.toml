@@ -1,4 +1,0 @@
-version = "0.1.0"
-purpose = "Colours, sizes and spacing shared by every part."
-provides = "theme"
-access = []

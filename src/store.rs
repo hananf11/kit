@@ -3,6 +3,7 @@
 
 use crate::parts::{BUILTINS, assemble, check_name, write_builtins};
 use crate::settings::Values;
+use crate::theme::Theme;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -213,14 +214,33 @@ impl Store {
         self.rebuild()
     }
 
+    /// The active theme. A copy is kept, so editing or deleting the original changes nothing.
+    pub fn theme(&self) -> Result<Theme> {
+        match fs::read_to_string(self.data.join("theme.toml")) {
+            Ok(text) => Theme::parse(&text).context("the active theme is damaged"),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Theme::default_theme(),
+            Err(err) => Err(err).context("reading the active theme"),
+        }
+    }
+
+    pub fn theme_name(&self) -> String {
+        fs::read_to_string(self.data.join("theme-name")).unwrap_or_else(|_| "dusk".to_owned())
+    }
+
+    pub fn set_theme(&self, name: &str, text: &str) -> Result<()> {
+        write_atomic(&self.data.join("theme.toml"), text)?;
+        write_atomic(&self.data.join("theme-name"), name)?;
+        self.rebuild()
+    }
+
     /// Makes the user's parts and settings live.
     fn rebuild(&self) -> Result<()> {
         let parts = self.repo().join("parts");
-        self.activate(&self.build(&parts, &self.values()?)?)
+        self.activate(&self.build(&parts, &self.values()?, &self.theme()?)?)
     }
 
     /// Creates a new generation without activating it.
-    pub fn build(&self, parts: &Path, values: &Values) -> Result<PathBuf> {
+    pub fn build(&self, parts: &Path, values: &Values, theme: &Theme) -> Result<PathBuf> {
         fs::create_dir_all(self.generations())?;
         let mut next = 0;
         for entry in fs::read_dir(self.generations())? {
@@ -229,7 +249,7 @@ impl Store {
             }
         }
         let dir = self.generations().join(next.to_string());
-        assemble(parts, values, &dir)?;
+        assemble(parts, values, theme, &dir)?;
         // Each holds copies of chosen files, so keep only enough to roll back to.
         for old in 0..next.saturating_sub(KEPT_GENERATIONS) {
             let old = self.generations().join(old.to_string());
@@ -257,7 +277,7 @@ impl Store {
             fs::remove_dir_all(&parts)?;
         }
         write_builtins(&parts)?;
-        self.activate(&self.build(&parts, &Values::new())?)
+        self.activate(&self.build(&parts, &Values::new(), &Theme::default_theme()?)?)
     }
 
     pub fn resume(&self) -> Result<()> {
@@ -344,7 +364,7 @@ impl Store {
         fs::remove_dir_all(parts.join(part))?;
         copy_dir(&self.draft(part), &parts.join(part))?;
         let shell = stage.join("shell");
-        assemble(&parts, &self.values()?, &shell)?;
+        assemble(&parts, &self.values()?, &self.theme()?, &shell)?;
         Ok(shell)
     }
 

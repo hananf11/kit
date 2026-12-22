@@ -5,6 +5,7 @@ mod run;
 mod scan;
 mod settings;
 mod store;
+mod theme;
 mod update;
 
 use anyhow::{Result, bail};
@@ -60,6 +61,9 @@ enum Command {
     Take { change: String },
     /// Never offer an upstream change again
     Skip { change: String },
+    /// List, choose and import themes
+    #[command(subcommand)]
+    Theme(ThemeCommand),
     /// Show settings, their types and current values
     Settings {
         part: Option<String>,
@@ -82,6 +86,18 @@ enum Command {
     Resume,
     /// Ask Pi to edit a draft inside a sandbox
     Agent { part: String, request: String },
+}
+
+#[derive(Subcommand)]
+enum ThemeCommand {
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Switch theme, if the shell still loads with it
+    Set { name: String },
+    /// Check a theme file and add it to your themes
+    Import { file: std::path::PathBuf },
 }
 
 fn confirm(question: &str) -> Result<bool> {
@@ -137,6 +153,9 @@ fn main() -> Result<()> {
         Command::Scan { change } => scan::run(&store, &change)?.print(),
         Command::Take { change } => update::take(&store, &change)?,
         Command::Skip { change } => update::skip(&store, &change)?,
+        Command::Theme(ThemeCommand::List { json }) => theme::list(&store, json)?,
+        Command::Theme(ThemeCommand::Set { name }) => theme::set(&store, &name)?,
+        Command::Theme(ThemeCommand::Import { file }) => theme::import(&store, &file)?,
         Command::Settings { part, json } => settings::list(&store, part.as_deref(), json)?,
         Command::Options { part, key } => settings::options(&store, &part, &key)?,
         Command::Set { part, key, value } => settings::set(&store, &part, &key, &value)?,

@@ -32,8 +32,8 @@ def rows(path):
         yield width, [tuple(prior[x : x + 3]) for x in range(0, stride, size)]
 
 
-theme = open("parts/theme/theme.js").read()
-colour = theme.split('var background = "#')[1][:6]
+theme = open("themes/dusk.toml").read()
+colour = theme.split('background = "#')[1][:6]
 BACKGROUND = tuple(bytes.fromhex(colour))
 left = right = black = 0
 for y, (width, row) in enumerate(rows(sys.argv[1])):

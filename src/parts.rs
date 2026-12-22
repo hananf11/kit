@@ -3,6 +3,7 @@
 use crate::{
     settings::{self, Setting, Values},
     store::copy_dir,
+    theme::Theme,
 };
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
@@ -27,14 +28,6 @@ pub const BUILTINS: &[(&str, &[File])] = &[
                 "wallpaper.jpg",
                 include_bytes!("../parts/wallpaper/wallpaper.jpg"),
             ),
-        ],
-    ),
-    (
-        "theme",
-        &[
-            ("part.toml", include_bytes!("../parts/theme/part.toml")),
-            ("theme.js", include_bytes!("../parts/theme/theme.js")),
-            ("CHANGES.md", include_bytes!("../parts/theme/CHANGES.md")),
         ],
     ),
     (
@@ -80,8 +73,12 @@ pub fn write_builtins(parts: &Path) -> Result<()> {
 }
 
 /// Builds `out` as a runnable shell from a directory of parts.
-pub fn assemble(parts: &Path, values: &Values, out: &Path) -> Result<()> {
+pub fn assemble(parts: &Path, values: &Values, theme: &Theme, out: &Path) -> Result<()> {
     copy_dir(parts, &out.join("parts"))?;
+    // Parts import this by relative path.
+    let theme_dir = out.join("parts/theme");
+    fs::create_dir_all(&theme_dir)?;
+    fs::write(theme_dir.join("theme.js"), theme.javascript())?;
     let mut bar = None;
     let mut widgets = Vec::new();
     let mut background = String::new();
@@ -115,7 +112,8 @@ pub fn assemble(parts: &Path, values: &Values, out: &Path) -> Result<()> {
                     property.unwrap_or_default()
                 );
             }
-            "theme" => {} // imported by path from other parts
+            // Installs from before themes moved into the core still have this part.
+            "theme" => {}
             "bar-widget" => {
                 let settings = settings.unwrap_or_else(|| "null".to_owned());
                 widgets.push(format!(
