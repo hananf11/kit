@@ -49,14 +49,17 @@ kit take <id>        # three-way merge into a draft; or: kit skip <id>
 kit agent calendar "show week numbers"   # Pi edits the draft
 ```
 
-## Try it with floating windows
+## Experiments
 
-With Wayfire and Quickshell installed, `scripts/try-wayfire` opens Kit under Wayfire in a window on your current desktop. It keeps its Kit data in `target/wayfire-trial`, but apps opened inside it use your real files. This is a trial: Wayfire is not otherwise supported yet.
+`scripts/try <name>` opens Kit under an experiment in a window on your current desktop. It keeps its Kit data in `target/try/<name>`, but apps opened inside it use your real files.
 
 ```bash
 sudo dnf install wayfire quickshell alacritty cargo git bubblewrap
-scripts/try-wayfire
+scripts/try wayfire   # floating windows, snapping, overview
+scripts/try niri      # niri with floating windows
 ```
+
+An experiment is one file in `experiments/` with a compositor command and its config. To vary one, source it in a new file and override `config` or `compositor`. Neither compositor is fully supported yet.
 
 ## Settings
 
@@ -142,7 +145,7 @@ See [AGENTS.md](AGENTS.md).
 |---|---|
 | Build (Rust 1.89 or newer; rustup also works) | `cargo rustfmt clippy gcc git` |
 | `scripts/check` and `scripts/shot` | `bubblewrap sway quickshell grim python3 ImageMagick` |
-| `scripts/try-wayfire` | `wayfire quickshell alacritty dbus-daemon` |
+| `scripts/try` | `quickshell alacritty dbus-daemon`, plus the experiment's compositor |
 | `kit run` on a real session | `quickshell`, plus `niri` (or Wayfire, trial only) |
 
 ```bash

@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Runs Kit under an experiment, in a window on the current desktop. Close the window to quit.
+# Usage: scripts/try <name>     KIT_TRY_CONFIG_ONLY=1 writes the config and stops.
+#
+# An experiment is experiments/<name>.sh. It sets `compositor` to the command that takes a config
+# file, and defines `config`, which prints that file. It can source another experiment and override
+# either. "$trial" is its private folder and "$start_shell" the command that starts Kit.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+name=${1:-}
+experiment=experiments/$name.sh
+if [ -z "$name" ] || [ ! -f "$experiment" ]; then
+  echo "usage: scripts/try <name>, one of:" >&2
+  for file in experiments/*.sh; do
+    file=${file##*/}
+    echo "  ${file%.sh}" >&2
+  done
+  exit 2
+fi
+
+cargo build --locked -q
+# Its own Kit data and config, so a real install is never touched.
+trial=$PWD/target/try/$name
+start_shell=$trial/start-shell
+export XDG_DATA_HOME=$trial/data XDG_CONFIG_HOME=$trial/config
+mkdir -p "$trial"
+target/debug/kit init >/dev/null
+printf '#!/bin/sh\nexec env "XDG_DATA_HOME=%s" "XDG_CONFIG_HOME=%s" quickshell -p "%s"\n' \
+  "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME/kit/current/shell.qml" >"$start_shell"
+chmod +x "$start_shell"
+# Apps opened inside the experiment should use the normal folders.
+unset XDG_DATA_HOME XDG_CONFIG_HOME
+
+compositor=()
+# shellcheck source=/dev/null
+. "$experiment"
+config >"$trial/compositor.conf"
+if [ -n "${KIT_TRY_CONFIG_ONLY:-}" ]; then
+  echo "$trial/compositor.conf"
+  exit 0
+fi
+
+echo "log: $trial/compositor.log"
+# A private session bus, so apps open in this window instead of on the outer desktop.
+exec dbus-run-session "${compositor[@]}" "$trial/compositor.conf" >"$trial/compositor.log" 2>&1

@@ -1,18 +1,14 @@
-#!/usr/bin/env bash
-# Trial: Kit under Wayfire, in a window on the current desktop. Uses its own Kit data and config in
-# target/wayfire-trial, so it does not touch a real Kit install. Close the window to quit.
-set -euo pipefail
-cd "$(dirname "$0")/.."
-cargo build --locked -q
-kit=$PWD/target/debug/kit
-trial=$PWD/target/wayfire-trial
-mkdir -p "$trial"
+# shellcheck shell=bash disable=SC2034,SC2154
+# Floating windows with GNOME-like snapping and overview. Alt stands in for Super, which the outer
+# desktop keeps.
+compositor=(wayfire -c)
 
-kit_env="env XDG_DATA_HOME=$trial/data XDG_CONFIG_HOME=$trial/config"
-$kit_env "$kit" init >/dev/null
+echo "Tap Alt: overview. Alt+arrows: snap, maximise, restore. Dragging to an edge also snaps."
+echo "Alt+Enter terminal, Alt+E editor, Alt+F files, Alt+Q close, Alt+W switch"
+echo "Alt+drag move, Alt+right-drag resize"
 
-# Alt, not Super: GNOME keeps Super and Alt+Tab for itself.
-cat >"$trial/wayfire.ini" <<EOF
+config() {
+  cat <<EOF
 [core]
 plugins = animate autostart blur command decoration foreign-toplevel grid move place resize scale switcher wayfire-shell window-rules wm-actions xdg-activation
 xwayland = false
@@ -21,7 +17,7 @@ close_top_view = <alt> KEY_Q
 
 [autostart]
 autostart_wf_shell = false
-kit = $kit_env quickshell -p $trial/data/kit/current/shell.qml
+kit = $start_shell
 
 [command]
 binding_terminal = <alt> KEY_ENTER
@@ -39,8 +35,14 @@ enable_snap = true
 activate = <alt> BTN_RIGHT
 
 [scale]
-toggle = <alt> KEY_S
+toggle = <alt> | <alt> KEY_S
 include_minimized = true
+
+[grid]
+slot_l = <alt> KEY_LEFT
+slot_r = <alt> KEY_RIGHT
+slot_c = <alt> KEY_UP
+restore = <alt> KEY_DOWN
 
 [switcher]
 next_view = <alt> KEY_W
@@ -62,8 +64,4 @@ border_size = 2
 active_color = \\#35303fff
 inactive_color = \\#221f2bff
 EOF
-
-echo "Alt+Enter terminal, Alt+E editor, Alt+F files, Alt+Q close"
-echo "Alt+drag move, Alt+right-drag resize, Alt+S overview, Alt+W switch"
-# A private session bus, so apps open in this window instead of on the outer desktop.
-exec dbus-run-session wayfire -c "$trial/wayfire.ini" >"$trial/wayfire.log" 2>&1
+}

@@ -26,7 +26,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
-      - run: shellcheck -x ci/*.sh .githooks/* scripts/*
+      - run: shellcheck -x ci/*.sh .githooks/* scripts/* experiments/*.sh
 
   supply-chain:
     runs-on: ubuntu-24.04
