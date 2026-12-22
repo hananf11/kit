@@ -1,0 +1,72 @@
+# Kit
+
+A desktop shell made of forkable parts, on niri and Quickshell. Users change any part and still receive updates.
+
+Status: early prototype. Bar and calendar parts; core and CLI work. See README.md for limits.
+
+## Layout
+
+- `src/`: the `kit` core and CLI (Rust). Load, try, apply, undo, update, scan, safe mode.
+- `parts/<name>/`: `part.toml`, `main.qml`, `CHANGES.md`.
+- `tests/`: integration and failure tests.
+
+## Invariants
+
+Breaking one of these is a bug, even if every check passes.
+
+1. A bad change never leaves the user without a working shell.
+2. Apply is atomic. The last working version is kept until the new one has loaded.
+3. The core and CLI are not forkable and contain no AI. Every UI, including the manager, is a part.
+4. Agents edit drafts and preview them. Only the user applies.
+5. No code from an update is loaded before the configured scan has run.
+6. A user's fork is never overwritten or discarded without being asked.
+7. Parts use each other only through declared interfaces.
+8. `part.toml` permissions are declarations, not a sandbox. Never present them as enforced.
+9. Never write "safe" for a scan result. Report what was checked and by what.
+10. The lock screen and password prompts stay outside Kit.
+
+## Code
+
+- Solve the task in front of you. No speculative options, traits or layers.
+- Search for existing code before adding a function.
+- No `unsafe`, `unwrap`, `expect`, `todo!` or `dbg!`. Return errors with context that says what to do next.
+- Comments explain why, not what.
+- The core never assumes a distro, package manager or Fedora path. niri-specific code stays behind one module.
+- Ask before adding a dependency or changing a version.
+- Commands that report state support `--json`.
+
+## Tests
+
+- A bug fix includes a test that fails without the fix.
+- Changes to apply, undo, update or safe mode include a failure test: broken part, merge clash or interrupted write.
+- Tests run in a temporary `HOME` and runtime directory. Never touch the real session or config.
+
+## Checks
+
+```bash
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+ci/guard.sh
+ci/e2e.sh    # needs sway, quickshell, grim, bubblewrap
+```
+
+Git hooks autofix and check on commit, and test on push. Enable them once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+Never bypass them with `--no-verify`. CI (`.github/workflows/ci.yml`) also runs cargo-deny, zizmor, actionlint, shellcheck and, on pull requests, cargo-mutants.
+
+## Do not
+
+- Weaken a lint, test, threshold or workflow to get a change through. Stop and say why it blocks you.
+- Add `#[allow]` or `#[ignore]` without the user's approval.
+- Commit or push to `main` without being asked, once the first release exists.
+- Add AI or LLM credits to commits.
+- Claim something works without running it. Say what was not tested.
+
+## Pull requests
+
+One change per pull request. State what changed, why, how it was tested and what was not.

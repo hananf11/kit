@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Autofixes, then checks exactly what is about to be committed.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+
+check() {
+  cargo fmt --check
+  cargo clippy --locked --all-targets -q -- -D warnings
+}
+
+if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; then
+  cargo clippy --fix --allow-dirty --allow-staged --all-targets -q || true # check() reports what is left
+  cargo fmt
+  git add -u
+  check
+else
+  # Partly staged: fixing here could commit unstaged work, so only check the staged snapshot.
+  echo "pre-commit: unstaged or untracked files, autofix skipped" >&2
+  snapshot=$(mktemp -d)
+  trap 'rm -rf "$snapshot"' EXIT
+  git checkout-index -a --prefix="$snapshot/"
+  export CARGO_TARGET_DIR="$root/target/pre-commit"
+  cd "$snapshot"
+  check
+fi

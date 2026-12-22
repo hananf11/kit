@@ -1,0 +1,66 @@
+# Kit
+
+A desktop shell made of parts you can fork and still update, on [niri](https://github.com/niri-wm/niri) and [Quickshell](https://quickshell.org). "Kit" is a working name.
+
+**Early prototype.** Today it is a top bar with a clock and calendar. Tested headless with sway; not yet used as a daily desktop or run under niri.
+
+## Install (Fedora)
+
+```bash
+sudo dnf install niri quickshell swayidle swaylock sway grim bubblewrap git cargo
+cargo install --locked --git https://github.com/hananf11/kit
+kit init
+```
+
+`sway` and `grim` are only for previews. Add to your niri config, with the full path to `kit` if niri does not find it:
+
+```kdl
+spawn-at-startup "kit" "run"
+binds {
+    Mod+Shift+Escape { spawn "kit" "safe"; }
+}
+```
+
+The keybinding brings back the built-in shell if yours stops working. `kit resume` returns to your parts.
+
+## Use
+
+```bash
+kit fork calendar    # draft to edit
+kit try calendar     # load it headless: errors and a screenshot
+kit apply calendar   # preview, show the diff, ask, make live
+kit undo calendar
+kit updates          # upstream changes from a newer kit
+kit scan <id>
+kit take <id>        # three-way merge into a draft; or: kit skip <id>
+kit agent calendar "show week numbers"   # Pi edits the draft
+```
+
+## Scanning updates
+
+`~/.config/kit/config.toml`:
+
+```toml
+[scan]
+method = "rules"   # off | rules | diff | full | command
+# model = "provider/model"                 # for diff and full, which use Pi
+# command = ["my-scanner"]                 # reads the diff, ends with "VERDICT: none|low|medium|high"
+block = "high"     # off | low | medium | high
+```
+
+A scan with no findings is not proof that code is harmless.
+
+## Limits
+
+- Installing a newer `kit` puts its built-in parts in safe mode without a scan; scans cover updates to your own parts.
+- Previews do not open popups, so errors that only appear on click are missed.
+- Parts run with your full access. `access` in `part.toml` is not enforced.
+- Only `kit agent` is sandboxed. An agent you run yourself can call `kit apply --yes`.
+- `kit run` detects crashes and load errors, not a frozen shell or a part that misbehaves.
+- The agent has no shell and can write only the draft, but it has network access, inherits your environment variables, and can read Pi's config (including credentials) and files outside your home directory. Read the diff before applying.
+- One update per part and per release. Updates that depend on each other, and parts added by a newer release, are not handled yet.
+- No window switcher, launcher, notifications or manager UI yet.
+
+## Develop
+
+See [AGENTS.md](AGENTS.md). Licence: MIT.

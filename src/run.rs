@@ -1,0 +1,93 @@
+//! Supervises Quickshell. A generation that fails is replaced by the last one that worked, then by
+//! the built-ins. A shell that freezes without exiting is not detected.
+
+use crate::store::Store;
+use anyhow::{Context, Result, bail};
+use std::{
+    fs::{self, File},
+    path::{Path, PathBuf},
+    process::{Child, Command},
+    thread::sleep,
+    time::{Duration, Instant},
+};
+
+const TICK: Duration = Duration::from_millis(250);
+/// A generation that stays up this long becomes the rollback target.
+const PROVEN: Duration = Duration::from_secs(5);
+const LOAD_LIMIT: Duration = Duration::from_secs(15);
+
+fn start(generation: &Path, log: &Path) -> Result<Child> {
+    let file = File::create(log)?;
+    Command::new("quickshell")
+        .args(["--no-color", "-p"])
+        .arg(generation.join("shell.qml"))
+        .stdout(file.try_clone()?)
+        .stderr(file)
+        .spawn()
+        .context("could not start quickshell; is it installed?")
+}
+
+/// Runs until the shell fails or `current` moves elsewhere. Returns whether it failed.
+fn supervise(store: &Store, generation: &Path, good: &mut Option<PathBuf>) -> Result<bool> {
+    let log = store.data.join("shell.log");
+    let mut child = start(generation, &log)?;
+    let started = Instant::now();
+    let failed = loop {
+        sleep(TICK);
+        if fs::read_link(store.current())? != generation {
+            break false;
+        }
+        if child.try_wait()?.is_some() {
+            break true;
+        }
+        let text = String::from_utf8_lossy(&fs::read(&log)?).into_owned();
+        let loaded = text.contains("Configuration Loaded");
+        if text.contains("Failed to load configuration")
+            || text.contains("KIT-PART-FAILED")
+            || (!loaded && started.elapsed() > LOAD_LIMIT)
+        {
+            break true;
+        }
+        if loaded && started.elapsed() > PROVEN {
+            *good = Some(generation.to_owned());
+        }
+    };
+    if child.try_wait()?.is_none() {
+        child.kill()?;
+    }
+    child.wait()?;
+    if failed {
+        fs::copy(&log, store.data.join("failed.log"))?;
+    }
+    Ok(failed)
+}
+
+pub fn run(store: &Store) -> Result<()> {
+    store.state()?;
+    let mut good: Option<PathBuf> = None;
+    let mut tried_safe = false;
+    loop {
+        let generation =
+            fs::read_link(store.current()).context("no active generation; run `kit init`")?;
+        if !supervise(store, &generation, &mut good)? {
+            continue;
+        }
+        eprintln!(
+            "kit: shell failed, log in {}",
+            store.data.join("failed.log").display()
+        );
+        let _lock = store.lock()?;
+        match good.take() {
+            Some(last) if last != generation => {
+                eprintln!("kit: rolling back to the last working version");
+                store.activate(&last)?;
+            }
+            _ if !tried_safe => {
+                eprintln!("kit: starting safe mode");
+                tried_safe = true;
+                store.safe()?;
+            }
+            _ => bail!("safe mode failed too; check your quickshell installation"),
+        }
+    }
+}

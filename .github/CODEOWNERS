@@ -1,0 +1,7 @@
+# Checks must not be weakened without the owner seeing it.
+/.github/ @hananf11
+/ci/ @hananf11
+/.githooks/ @hananf11
+/Cargo.toml @hananf11
+/deny.toml @hananf11
+/AGENTS.md @hananf11
