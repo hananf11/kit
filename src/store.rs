@@ -11,6 +11,8 @@ use std::{
     process::Command,
 };
 
+const KEPT_GENERATIONS: u64 = 10;
+
 #[derive(Default, Serialize, Deserialize)]
 pub struct State {
     /// Upstream changes already in the user's parts.
@@ -171,7 +173,7 @@ impl Store {
             git(&dir, &["add", "-A"])?;
             git(&dir, &["commit", "-qm", "built-in parts"])?;
         }
-        self.activate(&self.build(&self.repo().join("parts"))?)?;
+        self.rebuild()?;
         self.save(&State::default())
     }
 
@@ -194,8 +196,30 @@ impl Store {
         self.data.join("generations")
     }
 
+    /// The chosen wallpaper. `None`, also when the file has gone, means the built-in one.
+    pub fn picture(&self) -> Option<PathBuf> {
+        let path = PathBuf::from(fs::read_to_string(self.data.join("wallpaper")).ok()?);
+        path.is_file().then_some(path)
+    }
+
+    pub fn set_picture(&self, picture: Option<&Path>) -> Result<()> {
+        let record = self.data.join("wallpaper");
+        match picture {
+            Some(path) => write_atomic(&record, path.to_str().context("path is not UTF-8")?)?,
+            None if record.exists() => fs::remove_file(record)?,
+            None => {}
+        }
+        self.rebuild()
+    }
+
+    /// Makes the user's parts and settings live.
+    fn rebuild(&self) -> Result<()> {
+        let parts = self.repo().join("parts");
+        self.activate(&self.build(&parts, self.picture().as_deref())?)
+    }
+
     /// Creates a new generation without activating it.
-    pub fn build(&self, parts: &Path) -> Result<PathBuf> {
+    pub fn build(&self, parts: &Path, picture: Option<&Path>) -> Result<PathBuf> {
         fs::create_dir_all(self.generations())?;
         let mut next = 0;
         for entry in fs::read_dir(self.generations())? {
@@ -204,7 +228,14 @@ impl Store {
             }
         }
         let dir = self.generations().join(next.to_string());
-        assemble(parts, &dir)?;
+        assemble(parts, picture, &dir)?;
+        // Each holds a copy of the wallpaper, so keep only enough to roll back to.
+        for old in 0..next.saturating_sub(KEPT_GENERATIONS) {
+            let old = self.generations().join(old.to_string());
+            if old.exists() && fs::read_link(self.current()).is_ok_and(|c| c != old) {
+                fs::remove_dir_all(old)?;
+            }
+        }
         Ok(dir)
     }
 
@@ -225,12 +256,12 @@ impl Store {
             fs::remove_dir_all(&parts)?;
         }
         write_builtins(&parts)?;
-        self.activate(&self.build(&parts)?)
+        self.activate(&self.build(&parts, None)?)
     }
 
     pub fn resume(&self) -> Result<()> {
         self.ensure_init()?;
-        self.activate(&self.build(&self.repo().join("parts"))?)
+        self.rebuild()
     }
 
     fn part_dir(&self, part: &str) -> Result<PathBuf> {
@@ -302,7 +333,7 @@ impl Store {
         fs::remove_dir_all(parts.join(part))?;
         copy_dir(&self.draft(part), &parts.join(part))?;
         let shell = stage.join("shell");
-        assemble(&parts, &shell)?;
+        assemble(&parts, self.picture().as_deref(), &shell)?;
         Ok(shell)
     }
 
@@ -353,7 +384,7 @@ impl Store {
                 &format!("{part}: apply draft"),
             ],
         )?;
-        self.activate(&self.build(&repo.join("parts"))?)?;
+        self.rebuild()?;
         let mut state = self.state()?;
         if let Some(change) = &info.change {
             state.taken.insert(change.clone());
@@ -384,7 +415,7 @@ impl Store {
             &repo,
             &["commit", "--allow-empty", "-qm", &format!("{part}: undo")],
         )?;
-        self.activate(&self.build(&repo.join("parts"))?)?;
+        self.rebuild()?;
         if let Some(change) = &previous.change {
             state.taken.remove(change);
         }

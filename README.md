@@ -36,13 +36,15 @@ kit take <id>        # three-way merge into a draft; or: kit skip <id>
 kit agent calendar "show week numbers"   # Pi edits the draft
 ```
 
-## Your wallpaper
+## Wallpapers
 
 ```bash
-kit fork wallpaper
-cp photo.jpg ~/.local/share/kit/drafts/wallpaper/wallpaper.jpg
-kit apply wallpaper
+kit wallpaper list               # the built-in picture and those installed on your system
+kit wallpaper set <name or path> # checked headless first
+kit wallpaper set pier           # back to the built-in one
 ```
+
+The list comes from `backgrounds/` in your XDG data folders, such as `~/.local/share/backgrounds` and `/usr/share/backgrounds`.
 
 ## Scanning updates
 
@@ -75,4 +77,4 @@ See [AGENTS.md](AGENTS.md).
 
 ## Licence
 
-Code: [MIT](LICENSE). The wallpaper photo is © Hanan Fokkens, [CC BY-NC 4.0](parts/wallpaper/LICENSE): credit required, no commercial use.
+Code: [MIT](LICENSE). The wallpaper photo is © Hanan Fokkens, [CC BY-SA 4.0](parts/wallpaper/LICENSE): credit required, and changed versions keep the same licence.

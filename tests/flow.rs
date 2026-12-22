@@ -150,6 +150,31 @@ fn safe_mode_and_resume_keep_the_fork() {
 }
 
 #[test]
+fn wallpaper_list_finds_the_users_pictures() {
+    let (home, _data) = setup();
+    let folder = home.path().join(".local/share/backgrounds/trip");
+    assert!(fs::create_dir_all(&folder).is_ok());
+    write(&folder.join("beach.JPG"), "x");
+    write(&folder.join("notes.txt"), "x");
+    let listed = ok(home.path(), &["wallpaper", "list"]);
+    assert!(
+        listed.contains("* pier") && listed.contains("trip/beach"),
+        "{listed}"
+    );
+    assert!(!listed.contains("notes"), "{listed}");
+}
+
+#[test]
+fn old_generations_are_removed_but_the_current_one_stays() {
+    let (home, data) = setup();
+    for _ in 0..15 {
+        ok(home.path(), &["resume"]);
+    }
+    assert!(data.join("current/shell.qml").exists());
+    assert!(!data.join("generations/0").exists());
+}
+
+#[test]
 fn interrupted_init_is_repeated() {
     let (home, data) = setup();
     assert!(fs::remove_file(data.join("state.json")).is_ok());

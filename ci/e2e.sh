@@ -46,6 +46,13 @@ cp "$tmp/calendar.qml" "$draft"
 sed -i 's/color: Theme.text/nope: 1/' "$XDG_DATA_HOME/kit/drafts/calendar/main.qml"
 if "$kit" apply calendar --yes; then fail "a broken draft was applied"; fi
 
+# A picture that loads is accepted; a file that is not a picture is refused and changes nothing.
+"$kit" wallpaper set "$PWD/parts/wallpaper/wallpaper.jpg" || fail "a good wallpaper was refused"
+chosen=$(readlink "$XDG_DATA_HOME/kit/current")
+echo "not a picture" >"$tmp/broken.png"
+if "$kit" wallpaper set "$tmp/broken.png"; then fail "a broken wallpaper was accepted"; fi
+[ "$(readlink "$XDG_DATA_HOME/kit/current")" = "$chosen" ] || fail "a refused wallpaper changed the shell"
+
 : >"$tmp/sway.conf"
 WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
   sway -c "$tmp/sway.conf" >"$tmp/sway.log" 2>&1 &

@@ -1,6 +1,6 @@
 //! Built-in parts and turning a directory of parts into a runnable shell.
 
-use crate::store::copy_dir;
+use crate::{store::copy_dir, wallpaper::format};
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use std::{fs, path::Path};
@@ -69,8 +69,16 @@ pub fn write_builtins(parts: &Path) -> Result<()> {
 }
 
 /// Builds `out` as a runnable shell from a directory of parts.
-pub fn assemble(parts: &Path, out: &Path) -> Result<()> {
+pub fn assemble(parts: &Path, picture: Option<&Path>, out: &Path) -> Result<()> {
     copy_dir(parts, &out.join("parts"))?;
+    // Copied in, so a generation stays the same if the original moves, and previews can see it.
+    let mut properties = String::new();
+    if let Some(picture) = picture {
+        let extension = format(picture).context("unsupported picture format")?;
+        fs::copy(picture, out.join(format!("picture.{extension}")))
+            .with_context(|| format!("copying {}", picture.display()))?;
+        properties = format!("picture: Qt.resolvedUrl(\"picture.{extension}\")");
+    }
     let mut bar = None;
     let mut widgets = Vec::new();
     let mut background = String::new();
@@ -91,7 +99,7 @@ pub fn assemble(parts: &Path, out: &Path) -> Result<()> {
                 background = format!(
                     r#"
     Loader {{
-        source: "parts/{name}/main.qml"
+        Component.onCompleted: setSource("parts/{name}/main.qml", {{ {properties} }})
         onStatusChanged: if (status === Loader.Error)
             console.warn("KIT-PART-FAILED {name}")
     }}

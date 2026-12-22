@@ -1,4 +1,4 @@
 version = "0.1.0"
-purpose = "Desktop background. Replace wallpaper.jpg in a fork to use your own."
+purpose = "Desktop background. Pick a picture with `kit wallpaper set`."
 provides = "background"
 access = []

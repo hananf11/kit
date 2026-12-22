@@ -5,6 +5,7 @@ mod run;
 mod scan;
 mod store;
 mod update;
+mod wallpaper;
 
 use anyhow::{Result, bail};
 use clap::{Parser, Subcommand};
@@ -59,12 +60,26 @@ enum Command {
     Take { change: String },
     /// Never offer an upstream change again
     Skip { change: String },
+    /// List and choose wallpapers
+    #[command(subcommand)]
+    Wallpaper(Wallpaper),
     /// Switch to the built-in parts only
     Safe,
     /// Leave safe mode and return to your own parts
     Resume,
     /// Ask Pi to edit a draft inside a sandbox
     Agent { part: String, request: String },
+}
+
+#[derive(Subcommand)]
+enum Wallpaper {
+    /// Show the built-in picture and those installed on this system
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Use a name from `list`, or a path to a picture
+    Set { name: String },
 }
 
 fn confirm(question: &str) -> Result<bool> {
@@ -120,6 +135,8 @@ fn main() -> Result<()> {
         Command::Scan { change } => scan::run(&store, &change)?.print(),
         Command::Take { change } => update::take(&store, &change)?,
         Command::Skip { change } => update::skip(&store, &change)?,
+        Command::Wallpaper(Wallpaper::List { json }) => wallpaper::list(&store, json)?,
+        Command::Wallpaper(Wallpaper::Set { name }) => wallpaper::set(&store, &name)?,
         Command::Safe => {
             store.safe()?;
             println!("built-in parts active; your forks are untouched");
