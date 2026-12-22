@@ -49,6 +49,15 @@ kit take <id>        # three-way merge into a draft; or: kit skip <id>
 kit agent calendar "show week numbers"   # Pi edits the draft
 ```
 
+## Try it with floating windows
+
+With Wayfire and Quickshell installed, `scripts/try-wayfire` opens Kit under Wayfire in a window on your current desktop. It keeps its Kit data in `target/wayfire-trial`, but apps opened inside it use your real files. This is a trial: Wayfire is not otherwise supported yet.
+
+```bash
+sudo dnf install wayfire quickshell alacritty cargo git bubblewrap
+scripts/try-wayfire
+```
+
 ## Settings
 
 Parts declare typed settings with defaults, so changing one is not a fork and does not block updates.
@@ -126,6 +135,21 @@ A scan with no findings is not proof that code is harmless.
 ## Develop
 
 See [AGENTS.md](AGENTS.md).
+
+### Dependencies (Fedora)
+
+| For | Packages |
+|---|---|
+| Build (Rust 1.89 or newer; rustup also works) | `cargo rustfmt clippy gcc git` |
+| `scripts/check` and `scripts/shot` | `bubblewrap sway quickshell grim python3 ImageMagick` |
+| `scripts/try-wayfire` | `wayfire quickshell alacritty dbus-daemon` |
+| `kit run` on a real session | `quickshell`, plus `niri` (or Wayfire, trial only) |
+
+```bash
+sudo dnf install cargo rustfmt clippy gcc git bubblewrap sway quickshell grim python3 ImageMagick wayfire alacritty dbus-daemon
+```
+
+CI also runs these linters. Install them to see the same results locally: `shellcheck` (0.11.0), `actionlint` (1.7.12), `cargo-deny`, `zizmor` and `cargo-mutants`.
 
 ## Licence
 
