@@ -57,6 +57,7 @@ kit agent calendar "show week numbers"   # Pi edits the draft
 sudo dnf install wayfire quickshell kitty fuzzel cargo git bubblewrap
 scripts/try wayfire   # floating windows, snapping, overview
 scripts/try cosmic    # COSMIC's compositor (also needs cosmic-comp, cosmic-workspaces, cosmic-launcher)
+scripts/try kwin      # KDE's window manager (also needs kwin)
 scripts/try niri      # niri with floating windows
 ```
 
