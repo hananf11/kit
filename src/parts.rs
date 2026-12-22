@@ -19,6 +19,7 @@ pub const BUILTINS: &[(&str, &[File])] = &[
                 "CHANGES.md",
                 include_bytes!("../parts/wallpaper/CHANGES.md"),
             ),
+            ("LICENSE", include_bytes!("../parts/wallpaper/LICENSE")),
             (
                 "wallpaper.jpg",
                 include_bytes!("../parts/wallpaper/wallpaper.jpg"),

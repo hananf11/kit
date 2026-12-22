@@ -3,6 +3,8 @@ yanked = "deny"
 
 [licenses]
 allow = ["MIT", "Apache-2.0", "Unicode-3.0"]
+# Only for our own crate, which embeds the wallpaper.
+exceptions = [{ name = "kit", allow = ["CC-BY-NC-4.0"] }]
 
 [bans]
 multiple-versions = "warn"

@@ -71,4 +71,8 @@ A scan with no findings is not proof that code is harmless.
 
 ## Develop
 
-See [AGENTS.md](AGENTS.md). Licence: MIT.
+See [AGENTS.md](AGENTS.md).
+
+## Licence
+
+Code: [MIT](LICENSE). The wallpaper photo is © Hanan Fokkens, [CC BY-NC 4.0](parts/wallpaper/LICENSE): credit required, no commercial use.
