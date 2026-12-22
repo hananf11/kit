@@ -2,3 +2,11 @@ version = "0.1.0"
 purpose = "Top bar on every screen that hosts bar widgets."
 provides = "bar"
 access = []
+
+[settings.opacity]
+type = "int"
+label = "Bar opacity (%)"
+help = "Below 100 the wallpaper shows through. Blur needs the niri rule in the README."
+default = 75
+min = 60
+max = 100

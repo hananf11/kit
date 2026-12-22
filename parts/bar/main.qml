@@ -1,4 +1,5 @@
 import Quickshell
+import Quickshell.Wayland
 import QtQuick
 import "../theme/theme.js" as Theme
 
@@ -6,6 +7,8 @@ Scope {
     id: root
     // [{ name, url, settings }] for every part that provides "bar-widget"
     property var widgets: []
+    // Filled by Kit from the settings in part.toml.
+    property var settings: ({})
 
     Variants {
         model: Quickshell.screens
@@ -20,7 +23,9 @@ Scope {
                 right: true
             }
             implicitHeight: Theme.barHeight
-            color: Theme.background
+            color: Qt.alpha(Theme.background, (root.settings.opacity ?? 100) / 100)
+            // The compositor's blur rule matches this name.
+            WlrLayershell.namespace: "kit-bar"
 
             Row {
                 anchors.centerIn: parent

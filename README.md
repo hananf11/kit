@@ -21,6 +21,19 @@ binds {
 }
 ```
 
+For a blurred top bar (niri 26.04 or newer), also add:
+
+```kdl
+layer-rule {
+    match namespace="^kit-bar$"
+    background-effect {
+        blur true
+    }
+}
+```
+
+`kit set bar opacity 60` to `100` controls how much shows through.
+
 The keybinding brings back the built-in shell if yours stops working. `kit resume` returns to your parts.
 
 ## Use
