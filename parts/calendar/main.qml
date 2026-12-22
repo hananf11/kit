@@ -108,6 +108,25 @@ Rectangle {
                     }
                 }
 
+                // Only takes up space once you have moved away from the current month.
+                Text {
+                    visible: clock.offset !== 0
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: "Back to today"
+                    color: Theme.accent
+                    font.pixelSize: Theme.smallFontSize
+                    font.underline: today.containsMouse
+
+                    MouseArea {
+                        id: today
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: clock.offset = 0
+                    }
+                }
+
                 GridLayout {
                     width: parent.width
                     columns: clock.weekNumbers ? 2 : 1
