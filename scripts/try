@@ -31,7 +31,9 @@ printf '#!/bin/sh\nexec env "XDG_DATA_HOME=%s" "XDG_CONFIG_HOME=%s" quickshell -
 chmod +x "$start_shell"
 # Apps opened inside the experiment should use the normal folders.
 unset XDG_DATA_HOME XDG_CONFIG_HOME
-# Without this, some apps open on the outer desktop through X11.
+# Without this, some apps open on the outer desktop through X11. A compositor that needs an X11
+# window of its own can use "$outer_display".
+export outer_display=${DISPLAY:-}
 unset DISPLAY
 
 compositor=()
@@ -45,4 +47,6 @@ fi
 
 echo "log: $trial/compositor.log"
 # A private session bus, so apps open in this window instead of on the outer desktop.
-exec dbus-run-session "${compositor[@]}" "$trial/compositor.conf" >"$trial/compositor.log" 2>&1
+# Nested compositors can repeat "Broken pipe" thousands of times a second; keep it out of the log.
+dbus-run-session "${compositor[@]}" "$trial/compositor.conf" 2>&1 |
+  grep --line-buffered -av 'Broken pipe' >"$trial/compositor.log"
