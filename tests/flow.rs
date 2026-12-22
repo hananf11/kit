@@ -150,17 +150,44 @@ fn safe_mode_and_resume_keep_the_fork() {
 }
 
 #[test]
-fn wallpaper_list_finds_the_users_pictures() {
+fn settings_describe_themselves_and_reject_bad_values() {
+    let (home, _data) = setup();
+    let listed = ok(home.path(), &["settings", "calendar", "--json"]);
+    for field in [r#""type":"bool""#, r#""options":"#, r#""value":false"#] {
+        assert!(listed.contains(field), "{field} missing: {listed}");
+    }
+    for (key, bad) in [("week-numbers", "yes"), ("clock", "noon")] {
+        let out = kit(home.path(), &["set", "calendar", key, bad]);
+        assert!(!out.status.success(), "{key} {bad}");
+    }
+}
+
+#[test]
+fn stored_settings_reach_the_shell_and_safe_mode_ignores_them() {
+    let (home, data) = setup();
+    write(
+        &data.join("settings.json"),
+        r#"{"calendar":{"week-numbers":true,"clock":5}}"#,
+    );
+    ok(home.path(), &["resume"]);
+    let shell = read(&data.join("current/shell.qml"));
+    assert!(shell.contains(r#""week-numbers": true"#), "{shell}");
+    // A value that no longer fits its type falls back to the default.
+    assert!(shell.contains(r#""clock": "24-hour""#), "{shell}");
+    ok(home.path(), &["safe"]);
+    let safe = read(&data.join("current/shell.qml"));
+    assert!(safe.contains(r#""week-numbers": false"#), "{safe}");
+}
+
+#[test]
+fn file_options_list_the_users_pictures() {
     let (home, _data) = setup();
     let folder = home.path().join(".local/share/backgrounds/trip");
     assert!(fs::create_dir_all(&folder).is_ok());
     write(&folder.join("beach.JPG"), "x");
     write(&folder.join("notes.txt"), "x");
-    let listed = ok(home.path(), &["wallpaper", "list"]);
-    assert!(
-        listed.contains("* pier") && listed.contains("trip/beach"),
-        "{listed}"
-    );
+    let listed = ok(home.path(), &["options", "wallpaper", "picture"]);
+    assert!(listed.contains("trip/beach"), "{listed}");
     assert!(!listed.contains("notes"), "{listed}");
 }
 

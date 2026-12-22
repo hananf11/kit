@@ -5,8 +5,8 @@ import "../theme/theme.js" as Theme
 
 Scope {
     id: root
-    // Kit sets this to the wallpaper chosen with `kit wallpaper set`.
-    property url picture: Qt.resolvedUrl("wallpaper.jpg")
+    // Filled by Kit from the settings in part.toml.
+    property var settings: ({})
 
     Variants {
         model: Quickshell.screens
@@ -26,7 +26,7 @@ Scope {
 
             Image {
                 anchors.fill: parent
-                source: root.picture
+                source: root.settings.picture ?? ""
                 fillMode: Image.PreserveAspectCrop
                 sourceSize.width: width
                 onStatusChanged: if (status === Image.Error)

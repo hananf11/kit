@@ -25,6 +25,7 @@ Breaking one of these is a bug, even if every check passes.
 9. Never write "safe" for a scan result. Report what was checked and by what.
 10. The lock screen and password prompts stay outside Kit.
 11. No agent sees or controls the user's real screen, windows or clipboard. Previews run in an isolated headless session.
+12. Anything a user might want to change is a typed setting with a sensible default. The core knows setting types, never what a part does with them.
 
 ## Code
 

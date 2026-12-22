@@ -2,6 +2,7 @@
 //! generation is an immutable build of the shell that `current` points at.
 
 use crate::parts::{BUILTINS, assemble, check_name, write_builtins};
+use crate::settings::Values;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -196,30 +197,30 @@ impl Store {
         self.data.join("generations")
     }
 
-    /// The chosen wallpaper. `None`, also when the file has gone, means the built-in one.
-    pub fn picture(&self) -> Option<PathBuf> {
-        let path = PathBuf::from(fs::read_to_string(self.data.join("wallpaper")).ok()?);
-        path.is_file().then_some(path)
+    pub fn values(&self) -> Result<Values> {
+        match fs::read_to_string(self.data.join("settings.json")) {
+            Ok(text) => serde_json::from_str(&text).context("settings.json is damaged"),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Values::new()),
+            Err(err) => Err(err).context("reading settings.json"),
+        }
     }
 
-    pub fn set_picture(&self, picture: Option<&Path>) -> Result<()> {
-        let record = self.data.join("wallpaper");
-        match picture {
-            Some(path) => write_atomic(&record, path.to_str().context("path is not UTF-8")?)?,
-            None if record.exists() => fs::remove_file(record)?,
-            None => {}
-        }
+    pub fn set_values(&self, values: &Values) -> Result<()> {
+        write_atomic(
+            &self.data.join("settings.json"),
+            &serde_json::to_string_pretty(values)?,
+        )?;
         self.rebuild()
     }
 
     /// Makes the user's parts and settings live.
     fn rebuild(&self) -> Result<()> {
         let parts = self.repo().join("parts");
-        self.activate(&self.build(&parts, self.picture().as_deref())?)
+        self.activate(&self.build(&parts, &self.values()?)?)
     }
 
     /// Creates a new generation without activating it.
-    pub fn build(&self, parts: &Path, picture: Option<&Path>) -> Result<PathBuf> {
+    pub fn build(&self, parts: &Path, values: &Values) -> Result<PathBuf> {
         fs::create_dir_all(self.generations())?;
         let mut next = 0;
         for entry in fs::read_dir(self.generations())? {
@@ -228,8 +229,8 @@ impl Store {
             }
         }
         let dir = self.generations().join(next.to_string());
-        assemble(parts, picture, &dir)?;
-        // Each holds a copy of the wallpaper, so keep only enough to roll back to.
+        assemble(parts, values, &dir)?;
+        // Each holds copies of chosen files, so keep only enough to roll back to.
         for old in 0..next.saturating_sub(KEPT_GENERATIONS) {
             let old = self.generations().join(old.to_string());
             if old.exists() && fs::read_link(self.current()).is_ok_and(|c| c != old) {
@@ -256,7 +257,7 @@ impl Store {
             fs::remove_dir_all(&parts)?;
         }
         write_builtins(&parts)?;
-        self.activate(&self.build(&parts, None)?)
+        self.activate(&self.build(&parts, &Values::new())?)
     }
 
     pub fn resume(&self) -> Result<()> {
@@ -264,7 +265,17 @@ impl Store {
         self.rebuild()
     }
 
-    fn part_dir(&self, part: &str) -> Result<PathBuf> {
+    pub fn parts(&self) -> Result<Vec<String>> {
+        self.ensure_init()?;
+        let mut names = Vec::new();
+        for entry in fs::read_dir(self.repo().join("parts"))? {
+            names.push(entry?.file_name().to_string_lossy().into_owned());
+        }
+        names.sort();
+        Ok(names)
+    }
+
+    pub fn part_dir(&self, part: &str) -> Result<PathBuf> {
         self.ensure_init()?;
         check_name(part)?;
         let dir = self.repo().join("parts").join(part);
@@ -333,7 +344,7 @@ impl Store {
         fs::remove_dir_all(parts.join(part))?;
         copy_dir(&self.draft(part), &parts.join(part))?;
         let shell = stage.join("shell");
-        assemble(&parts, self.picture().as_deref(), &shell)?;
+        assemble(&parts, &self.values()?, &shell)?;
         Ok(shell)
     }
 

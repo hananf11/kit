@@ -18,7 +18,7 @@ mkdir -p "$HOME"
 part=${1:-theme}
 "$kit" fork "$part" >/dev/null
 if [ "${1:-}" = calendar ]; then
-  sed -i 's/id: popup$/id: popup\n        Timer { running: true; interval: 200; onTriggered: popup.visible = true }/' \
+  sed -i 's/id: popup$/id: popup\n        Timer { running: true; interval: 500; onTriggered: popup.visible = true }/' \
     "$XDG_DATA_HOME/kit/drafts/calendar/main.qml"
 elif [ -n "${1:-}" ]; then
   echo "shot: no popup known for $1" >&2

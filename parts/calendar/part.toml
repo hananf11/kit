@@ -2,3 +2,14 @@ version = "0.1.0"
 purpose = "Clock in the bar; click it for a month calendar."
 provides = "bar-widget"
 access = []
+
+[settings.clock]
+type = "choice"
+label = "Clock"
+default = "24-hour"
+options = ["24-hour", "12-hour"]
+
+[settings.week-numbers]
+type = "bool"
+label = "Show week numbers"
+default = false

@@ -1,9 +1,12 @@
 //! Built-in parts and turning a directory of parts into a runnable shell.
 
-use crate::{store::copy_dir, wallpaper::format};
+use crate::{
+    settings::{self, Setting, Values},
+    store::copy_dir,
+};
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
-use std::{fs, path::Path};
+use std::{collections::BTreeMap, fs, path::Path};
 
 /// Parts compiled into the binary. A new release is a new upstream; safe mode uses these.
 /// (file name, contents)
@@ -53,8 +56,16 @@ pub const BUILTINS: &[(&str, &[File])] = &[
 ];
 
 #[derive(Deserialize)]
-struct Manifest {
+pub struct Manifest {
     provides: String,
+    #[serde(default)]
+    pub settings: BTreeMap<String, Setting>,
+}
+
+pub fn read_manifest(dir: &Path) -> Result<Manifest> {
+    let path = dir.join("part.toml");
+    let text = fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+    toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))
 }
 
 pub fn write_builtins(parts: &Path) -> Result<()> {
@@ -69,16 +80,8 @@ pub fn write_builtins(parts: &Path) -> Result<()> {
 }
 
 /// Builds `out` as a runnable shell from a directory of parts.
-pub fn assemble(parts: &Path, picture: Option<&Path>, out: &Path) -> Result<()> {
+pub fn assemble(parts: &Path, values: &Values, out: &Path) -> Result<()> {
     copy_dir(parts, &out.join("parts"))?;
-    // Copied in, so a generation stays the same if the original moves, and previews can see it.
-    let mut properties = String::new();
-    if let Some(picture) = picture {
-        let extension = format(picture).context("unsupported picture format")?;
-        fs::copy(picture, out.join(format!("picture.{extension}")))
-            .with_context(|| format!("copying {}", picture.display()))?;
-        properties = format!("picture: Qt.resolvedUrl(\"picture.{extension}\")");
-    }
     let mut bar = None;
     let mut widgets = Vec::new();
     let mut background = String::new();
@@ -88,45 +91,56 @@ pub fn assemble(parts: &Path, picture: Option<&Path>, out: &Path) -> Result<()> 
     names.sort();
     for name in names {
         check_name(&name)?;
-        let path = parts.join(&name).join("part.toml");
-        let text =
-            fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
-        let manifest: Manifest =
-            toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+        let dir = parts.join(&name);
+        let manifest = read_manifest(&dir)?;
+        settings::validate(&name, &dir, &manifest)?;
+        // Parts without settings get no property, so they need not declare one.
+        let settings = if manifest.settings.is_empty() {
+            None
+        } else {
+            Some(settings::qml(&name, &manifest, values, out)?)
+        };
+        let property = settings.as_ref().map(|s| format!("settings: {s}"));
         match manifest.provides.as_str() {
-            "bar" if bar.is_none() => bar = Some(name),
+            "bar" if bar.is_none() => bar = Some((name, property)),
             "background" if background.is_empty() => {
                 background = format!(
                     r#"
     Loader {{
-        Component.onCompleted: setSource("parts/{name}/main.qml", {{ {properties} }})
+        Component.onCompleted: setSource("parts/{name}/main.qml", {{ {} }})
         onStatusChanged: if (status === Loader.Error)
             console.warn("KIT-PART-FAILED {name}")
     }}
-"#
+"#,
+                    property.unwrap_or_default()
                 );
             }
             "theme" => {} // imported by path from other parts
-            "bar-widget" => widgets.push(format!(
-                "{{ name: \"{name}\", url: Qt.resolvedUrl(\"parts/{name}/main.qml\") }}"
-            )),
+            "bar-widget" => {
+                let settings = settings.unwrap_or_else(|| "null".to_owned());
+                widgets.push(format!(
+                    "{{ name: \"{name}\", url: Qt.resolvedUrl(\"parts/{name}/main.qml\"), settings: {settings} }}"
+                ));
+            }
             other => bail!("{name}: unsupported or duplicate interface \"{other}\""),
         }
     }
-    let bar = bar.context("no part provides \"bar\"")?;
+    let (bar, property) = bar.context("no part provides \"bar\"")?;
+    let mut properties = vec![format!("widgets: [{}]", widgets.join(", "))];
+    properties.extend(property);
     let shell = format!(
         r#"import Quickshell
 import QtQuick
 
 ShellRoot {{{background}
     Loader {{
-        Component.onCompleted: setSource("parts/{bar}/main.qml", {{ widgets: [{}] }})
+        Component.onCompleted: setSource("parts/{bar}/main.qml", {{ {} }})
         onStatusChanged: if (status === Loader.Error)
             console.warn("KIT-PART-FAILED {bar}")
     }}
 }}
 "#,
-        widgets.join(", ")
+        properties.join(", ")
     );
     fs::write(out.join("shell.qml"), shell)?;
     Ok(())

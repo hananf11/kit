@@ -36,15 +36,28 @@ kit take <id>        # three-way merge into a draft; or: kit skip <id>
 kit agent calendar "show week numbers"   # Pi edits the draft
 ```
 
-## Wallpapers
+## Settings
+
+Parts declare typed settings with defaults, so changing one is not a fork and does not block updates.
 
 ```bash
-kit wallpaper list               # the built-in picture and those installed on your system
-kit wallpaper set <name or path> # checked headless first
-kit wallpaper set pier           # back to the built-in one
+kit settings                        # every setting, its type and value (--json for a UI)
+kit set calendar week-numbers true  # checked headless first
+kit options wallpaper picture       # pictures installed on your system
+kit set wallpaper picture <name or path>
+kit reset wallpaper picture
 ```
 
-The list comes from `backgrounds/` in your XDG data folders, such as `~/.local/share/backgrounds` and `/usr/share/backgrounds`.
+A part declares them in `part.toml`:
+
+```toml
+[settings.week-numbers]
+type = "bool"  # bool | int (min, max) | text | choice (options) | file (formats, search)
+label = "Show week numbers"
+default = false
+```
+
+Kit passes them to the part's `settings` property. The theme cannot take settings yet.
 
 ## Scanning updates
 

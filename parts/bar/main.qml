@@ -4,7 +4,7 @@ import "../theme/theme.js" as Theme
 
 Scope {
     id: root
-    // [{ name, url }] for every part that provides "bar-widget"
+    // [{ name, url, settings }] for every part that provides "bar-widget"
     property var widgets: []
 
     Variants {
@@ -32,7 +32,8 @@ Scope {
                     Loader {
                         id: slot
                         required property var modelData
-                        source: modelData.url
+                        Component.onCompleted: setSource(modelData.url,
+                            modelData.settings ? { settings: modelData.settings } : {})
                         // warn, not log: Quickshell hides console.log, and `kit run` reads this.
                         onStatusChanged: if (status === Loader.Error)
                             console.warn("KIT-PART-FAILED " + slot.modelData.name)

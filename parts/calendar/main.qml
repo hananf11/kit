@@ -1,6 +1,7 @@
 import Quickshell
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import "../theme/theme.js" as Theme
 
 Rectangle {
@@ -9,6 +10,10 @@ Rectangle {
     implicitHeight: label.implicitHeight + Theme.space
     radius: height / 2
     color: mouse.containsMouse || popup.visible ? Theme.surface : "transparent"
+
+    // Filled by Kit from the settings in part.toml.
+    property var settings: ({})
+    readonly property bool weekNumbers: settings["week-numbers"] === true
 
     // Months away from the current one that the popup is showing.
     property int offset: 0
@@ -24,7 +29,8 @@ Rectangle {
         anchors.centerIn: parent
         color: Theme.text
         font.pixelSize: Theme.fontSize
-        text: Qt.formatDateTime(time.date, "ddd d MMM  ·  HH:mm")
+        text: Qt.formatDateTime(time.date, clock.settings["clock"] === "12-hour"
+            ? "ddd d MMM  ·  h:mm AP" : "ddd d MMM  ·  HH:mm")
     }
 
     MouseArea {
@@ -60,7 +66,7 @@ Rectangle {
         anchor.item: clock
         anchor.rect.x: (clock.width - width) / 2
         anchor.rect.y: clock.height + Theme.space
-        implicitWidth: 272
+        implicitWidth: clock.weekNumbers ? 304 : 272
         implicitHeight: month.implicitHeight + 3 * Theme.space
         color: "transparent"
 
@@ -102,8 +108,19 @@ Rectangle {
                     }
                 }
 
-                DayOfWeekRow {
+                GridLayout {
                     width: parent.width
+                    columns: clock.weekNumbers ? 2 : 1
+                    rowSpacing: Theme.space
+
+                    Item {
+                        visible: clock.weekNumbers
+                        implicitWidth: 24
+                        implicitHeight: 1
+                    }
+
+                DayOfWeekRow {
+                    Layout.fillWidth: true
                     delegate: Text {
                         required property string shortName
                         text: shortName
@@ -113,8 +130,24 @@ Rectangle {
                     }
                 }
 
+                    WeekNumberColumn {
+                        visible: clock.weekNumbers
+                        Layout.fillHeight: true
+                        implicitWidth: 24
+                        month: clock.shown.getMonth()
+                        year: clock.shown.getFullYear()
+                        delegate: Text {
+                            required property int weekNumber
+                            text: weekNumber
+                            color: Theme.muted
+                            font.pixelSize: Theme.smallFontSize
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+
                 MonthGrid {
-                    width: parent.width
+                    Layout.fillWidth: true
                     month: clock.shown.getMonth()
                     year: clock.shown.getFullYear()
                     delegate: Item {
@@ -141,6 +174,7 @@ Rectangle {
                             opacity: day.model.month === clock.shown.getMonth() ? 1 : 0.35
                         }
                     }
+                }
                 }
             }
         }

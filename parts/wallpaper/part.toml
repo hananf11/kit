@@ -1,4 +1,11 @@
 version = "0.1.0"
-purpose = "Desktop background. Pick a picture with `kit wallpaper set`."
+purpose = "Desktop background. Pick a picture with `kit set wallpaper picture`."
 provides = "background"
 access = []
+
+[settings.picture]
+type = "file"
+label = "Picture"
+default = "wallpaper.jpg"
+formats = ["jpg", "jpeg", "png", "webp", "jxl"]
+search = "backgrounds"
