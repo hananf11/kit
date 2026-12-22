@@ -19,13 +19,46 @@ echo "Alt+Enter terminal, Alt+B browser, Alt+E editor, Alt+F files"
 launcher() {
   local name=$1 key=$2
   shift 2
-  printf '[Desktop Entry]\nType=Application\nName=%s\nNoDisplay=true\nExec=env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME %s\n' \
+  printf '[Desktop Entry]\nType=Application\nName=%s\nNoDisplay=true\nExec=env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME ADW_DEBUG_COLOR_SCHEME=prefer-dark %s\n' \
     "$name" "$*" >"$kwin/data/applications/kit-$name.desktop"
   printf '[services][kit-%s.desktop]\n_launch=%s\n\n' "$name" "$key" >>"$kwin/config/kglobalshortcutsrc"
 }
 
+# A colour from the generated theme, as "#rrggbb" or as KDE's "r,g,b".
+hex() { sed -n "s/^var $1 = \"\(#[0-9a-fA-F]*\)\";/\1/p" "$theme"; }
+rgb() {
+  local c
+  c=$(hex "$1")
+  printf '%d,%d,%d' "0x${c:1:2}" "0x${c:3:2}" "0x${c:5:2}"
+}
+
+# Window title bars, and the colours of KWin's own overview and switcher.
+look() {
+  local decoration=$kwin/data/kwin/decorations/kit set
+  theme=$trial/data/kit/current/parts/theme/theme.js
+  mkdir -p "$decoration"
+  cp -r experiments/kwin/decoration/. "$decoration"
+  cp "$theme" "$decoration/contents/ui/theme.js"
+  cat >"$kwin/config/kwinrc" <<EOF
+[org.kde.kdecoration2]
+library=org.kde.kwin.aurorae
+theme=kit
+BorderSize=None
+BorderSizeAuto=false
+EOF
+  for set in Window View Button Header Tooltip; do
+    printf '[Colors:%s]\nBackgroundNormal=%s\nBackgroundAlternate=%s\nForegroundNormal=%s\nForegroundInactive=%s\nDecorationFocus=%s\nDecorationHover=%s\n\n' \
+      "$set" "$(rgb background)" "$(rgb surface)" "$(rgb text)" "$(rgb muted)" "$(rgb accent)" "$(rgb accent)"
+  done >"$kwin/config/kdeglobals"
+  printf '[Colors:Selection]\nBackgroundNormal=%s\nForegroundNormal=%s\n' \
+    "$(rgb accent)" "$(rgb background)" >>"$kwin/config/kdeglobals"
+}
+
 config() {
+  # KWin caches the launchers below, so an old cache would keep running old commands.
+  rm -rf "$kwin/cache"
   mkdir -p "$kwin/config" "$kwin/data/applications" "$kwin/cache"
+  look
   cat >"$kwin/config/kglobalshortcutsrc" <<EOF
 [kwin]
 Overview=Alt+W,none,Toggle Overview
@@ -37,9 +70,10 @@ Window Quick Tile Right=Alt+Right,none,Quick Tile Window to the Right
 Window Quick Tile Top=Alt+Up,none,Quick Tile Window to the Top
 
 EOF
-  launcher terminal Alt+Return kitty -o background_opacity=0.85
+  launcher terminal Alt+Return kitty -o background_opacity=0.92 -o "background=$(hex background)" \
+    -o "foreground=$(hex text)" -o window_padding_width=10
   # Its own profile: otherwise a running Helium opens the window on the outer desktop.
-  launcher browser Alt+B helium "--user-data-dir=$trial/helium" --ozone-platform=wayland --no-first-run
+  launcher browser Alt+B helium "--user-data-dir=$trial/helium" --ozone-platform=wayland --no-first-run --force-dark-mode
   launcher editor Alt+E gnome-text-editor --standalone
   launcher files Alt+F nautilus --new-window
   printf '#!/bin/sh\nexec "%s"\n' "$start_shell"
