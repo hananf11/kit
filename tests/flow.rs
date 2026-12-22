@@ -71,11 +71,11 @@ fn update_merges_with_a_fork_and_undo_brings_it_back() {
     let (home, data) = setup();
     let home = home.path();
     pretend_older_release(&data, |s| {
-        s.replace("font.pixelSize: 14", "font.pixelSize: 12")
+        s.replace("font.pixelSize: Theme.fontSize", "font.pixelSize: 12")
     });
     let live = data.join("repo/parts/calendar/main.qml");
     let original = read(&live);
-    write(&live, &original.replace("\"#1e1e2e\"", "\"#000000\""));
+    write(&live, &original.replace("Theme.background", "\"#000000\""));
     git(&data.join("repo"), &["commit", "-qam", "my colour"]);
 
     let updates = ok(home, &["updates"]);
@@ -83,7 +83,7 @@ fn update_merges_with_a_fork_and_undo_brings_it_back() {
     ok(home, &["take", id]);
     let draft = read(&data.join("drafts/calendar/main.qml"));
     assert!(
-        draft.contains("#000000") && draft.contains("pixelSize: 14"),
+        draft.contains("#000000") && draft.contains("pixelSize: Theme.fontSize"),
         "{draft}"
     );
     assert!(
@@ -97,7 +97,7 @@ fn clash_leaves_markers_and_skip_hides_the_change() {
     let (home, data) = setup();
     let home = home.path();
     pretend_older_release(&data, |s| {
-        s.replace("font.pixelSize: 14", "font.pixelSize: 12")
+        s.replace("font.pixelSize: Theme.fontSize", "font.pixelSize: 12")
     });
     let live = data.join("repo/parts/calendar/main.qml");
     write(
@@ -120,7 +120,7 @@ fn blocked_change_is_never_merged() {
     let home = home.path();
     // The older release lacks a line the update adds; a scanner that says high blocks it.
     pretend_older_release(&data, |s| {
-        s.replace("font.pixelSize: 14", "font.pixelSize: 12")
+        s.replace("font.pixelSize: Theme.fontSize", "font.pixelSize: 12")
     });
     let config = home.join(".config/kit");
     assert!(fs::create_dir_all(&config).is_ok());

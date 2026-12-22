@@ -1,11 +1,12 @@
 import Quickshell
 import QtQuick
 import QtQuick.Controls
+import "../theme/theme.js" as Theme
 
 Text {
     id: clock
-    color: "#cdd6f4"
-    font.pixelSize: 14
+    color: Theme.text
+    font.pixelSize: Theme.fontSize
     text: Qt.formatDateTime(time.date, "ddd d MMM  HH:mm")
 
     SystemClock {
@@ -21,18 +22,23 @@ Text {
     PopupWindow {
         id: popup
         anchor.item: clock
-        anchor.rect.y: clock.height + 8
+        anchor.rect.y: clock.height + Theme.space
         implicitWidth: 260
-        implicitHeight: 240
-        color: "#1e1e2e"
+        implicitHeight: month.implicitHeight + 2 * Theme.space
+        color: Theme.background
 
         Column {
-            anchors.fill: parent
-            anchors.margins: 10
+            id: month
+            anchors {
+                left: parent.left
+                right: parent.right
+                top: parent.top
+                margins: Theme.space
+            }
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                color: "#cdd6f4"
+                color: Theme.text
                 text: Qt.formatDate(time.date, "MMMM yyyy")
             }
 
@@ -41,7 +47,7 @@ Text {
                 delegate: Text {
                     required property string shortName
                     text: shortName
-                    color: "#a6adc8"
+                    color: Theme.muted
                     horizontalAlignment: Text.AlignHCenter
                 }
             }
@@ -53,7 +59,7 @@ Text {
                 delegate: Text {
                     required property var model
                     text: model.day
-                    color: model.today ? "#89b4fa" : "#cdd6f4"
+                    color: model.today ? Theme.accent : Theme.text
                     font.bold: model.today
                     opacity: model.month === time.date.getMonth() ? 1 : 0.35
                     horizontalAlignment: Text.AlignHCenter

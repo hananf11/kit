@@ -35,6 +35,10 @@ Breaking one of these is a bug, even if every check passes.
 - Ask before adding a dependency or changing a version.
 - Commands that report state support `--json`.
 
+## Design
+
+Follow [DESIGN.md](DESIGN.md). After a visual change, open every popup you touched and look at the screenshot.
+
 ## Tests
 
 - A bug fix includes a test that fails without the fix.

@@ -1,5 +1,6 @@
 import Quickshell
 import QtQuick
+import "../theme/theme.js" as Theme
 
 Scope {
     id: root
@@ -18,12 +19,12 @@ Scope {
                 left: true
                 right: true
             }
-            implicitHeight: 30
-            color: "#1e1e2e"
+            implicitHeight: Theme.barHeight
+            color: Theme.background
 
             Row {
                 anchors.centerIn: parent
-                spacing: 12
+                spacing: Theme.space
 
                 Repeater {
                     model: root.widgets

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Real quickshell in a headless sway: preview rejects a broken draft, and `kit run` rolls back a
-# broken part that reached the live shell. Needs sway, quickshell, grim and bubblewrap.
+# broken part that reached the live shell. Needs sway, quickshell, grim, bubblewrap and python3.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cargo build --locked -q
@@ -35,7 +35,15 @@ wait_for() {
 "$kit" init
 "$kit" fork calendar
 "$kit" try calendar || fail "the built-in parts did not load"
-sed -i 's/color: "#cdd6f4"/nope: 1/' "$XDG_DATA_HOME/kit/drafts/calendar/main.qml"
+
+# Open the popup and look for pure black in it: Qt's default text colour, unreadable on our background.
+draft=$XDG_DATA_HOME/kit/drafts/calendar/main.qml
+cp "$draft" "$tmp/calendar.qml"
+sed -i 's/id: popup$/id: popup\n        Timer { running: true; interval: 200; onTriggered: popup.visible = true }/' "$draft"
+"$kit" try calendar || fail "the calendar popup did not open"
+python3 ci/check_popup.py "$XDG_DATA_HOME/kit/preview/screenshot.png" || fail "the calendar popup is unreadable"
+cp "$tmp/calendar.qml" "$draft"
+sed -i 's/color: Theme.text/nope: 1/' "$XDG_DATA_HOME/kit/drafts/calendar/main.qml"
 if "$kit" apply calendar --yes; then fail "a broken draft was applied"; fi
 
 : >"$tmp/sway.conf"
@@ -51,7 +59,7 @@ current() { readlink "$XDG_DATA_HOME/kit/current"; }
 good=$(current)
 sleep 8 # longer than the time a generation needs to count as working
 
-sed -i 's/color: "#cdd6f4"/nope: 1/' "$XDG_DATA_HOME/kit/repo/parts/calendar/main.qml"
+sed -i 's/color: Theme.text/nope: 1/' "$XDG_DATA_HOME/kit/repo/parts/calendar/main.qml"
 "$kit" resume
 rolled_back() { grep -q "rolling back" "$tmp/run.log" && [ "$(current)" = "$good" ]; }
 wait_for rolled_back || fail "the broken part was not rolled back"

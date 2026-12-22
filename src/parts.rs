@@ -8,6 +8,14 @@ use std::{fs, path::Path};
 /// Parts compiled into the binary. A new release is a new upstream; safe mode uses these.
 pub const BUILTINS: &[(&str, &[(&str, &str)])] = &[
     (
+        "theme",
+        &[
+            ("part.toml", include_str!("../parts/theme/part.toml")),
+            ("theme.js", include_str!("../parts/theme/theme.js")),
+            ("CHANGES.md", include_str!("../parts/theme/CHANGES.md")),
+        ],
+    ),
+    (
         "bar",
         &[
             ("part.toml", include_str!("../parts/bar/part.toml")),
@@ -59,6 +67,7 @@ pub fn assemble(parts: &Path, out: &Path) -> Result<()> {
             toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
         match manifest.provides.as_str() {
             "bar" if bar.is_none() => bar = Some(name),
+            "theme" => {} // imported by path from other parts
             "bar-widget" => widgets.push(format!(
                 "{{ name: \"{name}\", url: Qt.resolvedUrl(\"parts/{name}/main.qml\") }}"
             )),

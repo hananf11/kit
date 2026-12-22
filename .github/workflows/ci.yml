@@ -54,7 +54,7 @@ jobs:
       # bubblewrap needs namespaces and its own /proc
       options: --privileged
     steps:
-      - run: dnf install -y -q git cargo gcc sway quickshell grim bubblewrap
+      - run: dnf install -y -q git cargo gcc sway quickshell grim bubblewrap python3
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
