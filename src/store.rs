@@ -47,6 +47,11 @@ fn xdg(var: &str, fallback: &str) -> Result<PathBuf> {
 }
 
 pub fn git(dir: &Path, args: &[&str]) -> Result<String> {
+    Ok(String::from_utf8_lossy(&git_bytes(dir, args)?).into_owned())
+}
+
+/// For file contents, which need not be text.
+pub fn git_bytes(dir: &Path, args: &[&str]) -> Result<Vec<u8>> {
     let out = Command::new("git")
         .arg("-C")
         .arg(dir)
@@ -70,7 +75,7 @@ pub fn git(dir: &Path, args: &[&str]) -> Result<String> {
             String::from_utf8_lossy(&out.stderr).trim()
         );
     }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    Ok(out.stdout)
 }
 
 /// Copies a directory tree. Symlinks are refused: they could point outside the draft.
@@ -327,9 +332,9 @@ impl Store {
         for entry in fs::read_dir(&draft)? {
             let file = entry?.path();
             if file.is_file()
-                && fs::read_to_string(&file)?
-                    .lines()
-                    .any(|l| l.starts_with("<<<<<<< "))
+                && fs::read(&file)?
+                    .split(|b| *b == b'\n')
+                    .any(|l| l.starts_with(b"<<<<<<< "))
             {
                 bail!("{} still has merge conflicts", file.display());
             }

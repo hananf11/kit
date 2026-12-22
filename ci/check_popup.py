@@ -32,7 +32,9 @@ def rows(path):
         yield width, [tuple(prior[x : x + 3]) for x in range(0, stride, size)]
 
 
-BACKGROUND = (0x1E, 0x1E, 0x2E)
+theme = open("parts/theme/theme.js").read()
+colour = theme.split('var background = "#')[1][:6]
+BACKGROUND = tuple(bytes.fromhex(colour))
 left = right = black = 0
 for y, (width, row) in enumerate(rows(sys.argv[1])):
     if y == 45:  # just below the bar: find the popup's edges by its background

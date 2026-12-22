@@ -6,29 +6,47 @@ use serde::Deserialize;
 use std::{fs, path::Path};
 
 /// Parts compiled into the binary. A new release is a new upstream; safe mode uses these.
-pub const BUILTINS: &[(&str, &[(&str, &str)])] = &[
+/// (file name, contents)
+type File = (&'static str, &'static [u8]);
+
+pub const BUILTINS: &[(&str, &[File])] = &[
+    (
+        "wallpaper",
+        &[
+            ("part.toml", include_bytes!("../parts/wallpaper/part.toml")),
+            ("main.qml", include_bytes!("../parts/wallpaper/main.qml")),
+            (
+                "CHANGES.md",
+                include_bytes!("../parts/wallpaper/CHANGES.md"),
+            ),
+            (
+                "wallpaper.jpg",
+                include_bytes!("../parts/wallpaper/wallpaper.jpg"),
+            ),
+        ],
+    ),
     (
         "theme",
         &[
-            ("part.toml", include_str!("../parts/theme/part.toml")),
-            ("theme.js", include_str!("../parts/theme/theme.js")),
-            ("CHANGES.md", include_str!("../parts/theme/CHANGES.md")),
+            ("part.toml", include_bytes!("../parts/theme/part.toml")),
+            ("theme.js", include_bytes!("../parts/theme/theme.js")),
+            ("CHANGES.md", include_bytes!("../parts/theme/CHANGES.md")),
         ],
     ),
     (
         "bar",
         &[
-            ("part.toml", include_str!("../parts/bar/part.toml")),
-            ("main.qml", include_str!("../parts/bar/main.qml")),
-            ("CHANGES.md", include_str!("../parts/bar/CHANGES.md")),
+            ("part.toml", include_bytes!("../parts/bar/part.toml")),
+            ("main.qml", include_bytes!("../parts/bar/main.qml")),
+            ("CHANGES.md", include_bytes!("../parts/bar/CHANGES.md")),
         ],
     ),
     (
         "calendar",
         &[
-            ("part.toml", include_str!("../parts/calendar/part.toml")),
-            ("main.qml", include_str!("../parts/calendar/main.qml")),
-            ("CHANGES.md", include_str!("../parts/calendar/CHANGES.md")),
+            ("part.toml", include_bytes!("../parts/calendar/part.toml")),
+            ("main.qml", include_bytes!("../parts/calendar/main.qml")),
+            ("CHANGES.md", include_bytes!("../parts/calendar/CHANGES.md")),
         ],
     ),
 ];
@@ -54,6 +72,7 @@ pub fn assemble(parts: &Path, out: &Path) -> Result<()> {
     copy_dir(parts, &out.join("parts"))?;
     let mut bar = None;
     let mut widgets = Vec::new();
+    let mut background = String::new();
     let mut names: Vec<_> = fs::read_dir(parts)?
         .map(|e| e.map(|e| e.file_name().to_string_lossy().into_owned()))
         .collect::<std::io::Result<_>>()?;
@@ -67,6 +86,17 @@ pub fn assemble(parts: &Path, out: &Path) -> Result<()> {
             toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
         match manifest.provides.as_str() {
             "bar" if bar.is_none() => bar = Some(name),
+            "background" if background.is_empty() => {
+                background = format!(
+                    r#"
+    Loader {{
+        source: "parts/{name}/main.qml"
+        onStatusChanged: if (status === Loader.Error)
+            console.warn("KIT-PART-FAILED {name}")
+    }}
+"#
+                );
+            }
             "theme" => {} // imported by path from other parts
             "bar-widget" => widgets.push(format!(
                 "{{ name: \"{name}\", url: Qt.resolvedUrl(\"parts/{name}/main.qml\") }}"
@@ -79,7 +109,7 @@ pub fn assemble(parts: &Path, out: &Path) -> Result<()> {
         r#"import Quickshell
 import QtQuick
 
-ShellRoot {{
+ShellRoot {{{background}
     Loader {{
         Component.onCompleted: setSource("parts/{bar}/main.qml", {{ widgets: [{}] }})
         onStatusChanged: if (status === Loader.Error)

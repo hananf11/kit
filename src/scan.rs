@@ -2,7 +2,7 @@
 //! and by what; it is never proof that the code is harmless.
 
 use crate::{
-    store::{Store, git},
+    store::{Store, git, git_bytes},
     update::{self, Change},
 };
 use anyhow::{Context, Result, bail};
@@ -154,8 +154,17 @@ fn check(store: &Store, change: &Change, settings: &Settings) -> Result<Finding>
     let path = format!("parts/{}", change.part);
     let diff = git(
         &upstream,
-        &["diff", "--text", &parent, &change.id, "--", &path],
+        &[
+            "diff",
+            "--text",
+            &parent,
+            &change.id,
+            "--",
+            &path,
+            ":(exclude)*.jpg",
+        ],
     )?;
+    let fake_images = fake_images(store, change, &path)?;
     let (severity, report) = match settings.method {
         Method::Off => (Severity::None, "scanning is off".to_owned()),
         Method::Rules => rules(&diff),
@@ -178,6 +187,9 @@ fn check(store: &Store, change: &Change, settings: &Settings) -> Result<Finding>
                 )?
                 .lines()
                 {
+                    if file.ends_with(".jpg") {
+                        continue;
+                    }
                     input.push_str(&format!("\n=== {file} ===\n"));
                     input.push_str(&git(
                         &upstream,
@@ -207,11 +219,46 @@ fn check(store: &Store, change: &Change, settings: &Settings) -> Result<Finding>
             (verdict(&output)?, output)
         }
     };
+    let (severity, report) = if fake_images.is_empty() {
+        (severity, format!("{report}\nimages were not reviewed"))
+    } else {
+        let names = fake_images.join(", ");
+        (
+            Severity::High,
+            format!("{report}\nnot really images: {names}"),
+        )
+    };
     Ok(Finding {
         severity,
         report,
         blocked: severity != Severity::None && severity >= settings.block,
     })
+}
+
+/// Changed `.jpg` files without a JPEG header, which could be code hidden from the review.
+fn fake_images(store: &Store, change: &Change, path: &str) -> Result<Vec<String>> {
+    let upstream = store.upstream();
+    let parent = format!("{}^", change.id);
+    let names = git(
+        &upstream,
+        &[
+            "diff",
+            "--name-only",
+            "--diff-filter=d",
+            &parent,
+            &change.id,
+            "--",
+            path,
+        ],
+    )?;
+    let mut fake = Vec::new();
+    for name in names.lines().filter(|n| n.ends_with(".jpg")) {
+        let bytes = git_bytes(&upstream, &["show", &format!("{}:{name}", change.id)])?;
+        if !bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+            fake.push(name.to_owned());
+        }
+    }
+    Ok(fake)
 }
 
 pub fn run(store: &Store, id: &str) -> Result<Finding> {

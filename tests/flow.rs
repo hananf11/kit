@@ -75,7 +75,7 @@ fn update_merges_with_a_fork_and_undo_brings_it_back() {
     });
     let live = data.join("repo/parts/calendar/main.qml");
     let original = read(&live);
-    write(&live, &original.replace("Theme.background", "\"#000000\""));
+    write(&live, &original.replace("Theme.surface", "\"#000000\""));
     git(&data.join("repo"), &["commit", "-qam", "my colour"]);
 
     let updates = ok(home, &["updates"]);
@@ -154,4 +154,32 @@ fn interrupted_init_is_repeated() {
     let (home, data) = setup();
     assert!(fs::remove_file(data.join("state.json")).is_ok());
     ok(home.path(), &["init"]);
+}
+
+#[test]
+fn own_wallpaper_applies_and_survives_an_update() {
+    let (home, data) = setup();
+    let home = home.path();
+    // An older release shipped a different picture.
+    for repo in ["upstream", "repo"] {
+        let dir = data.join(repo);
+        assert!(
+            fs::write(
+                dir.join("parts/wallpaper/wallpaper.jpg"),
+                [0xff, 0xd8, 0xff, 0]
+            )
+            .is_ok()
+        );
+        git(&dir, &["commit", "-qa", "--amend", "--no-edit"]);
+    }
+    let mine = [0xff, 0xd8, 0xff, 0, 1, 2];
+    let file = data.join("repo/parts/wallpaper/wallpaper.jpg");
+    assert!(fs::write(&file, mine).is_ok());
+    git(&data.join("repo"), &["commit", "-qam", "my picture"]);
+
+    let updates = ok(home, &["updates"]);
+    let id = updates.split_whitespace().next().unwrap_or_default();
+    assert!(ok(home, &["take", id]).contains("resolve wallpaper.jpg"));
+    let draft = data.join("drafts/wallpaper/wallpaper.jpg");
+    assert_eq!(fs::read(draft).ok(), Some(mine.to_vec()));
 }

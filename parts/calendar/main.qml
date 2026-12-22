@@ -3,67 +3,144 @@ import QtQuick
 import QtQuick.Controls
 import "../theme/theme.js" as Theme
 
-Text {
+Rectangle {
     id: clock
-    color: Theme.text
-    font.pixelSize: Theme.fontSize
-    text: Qt.formatDateTime(time.date, "ddd d MMM  HH:mm")
+    implicitWidth: label.implicitWidth + 3 * Theme.space
+    implicitHeight: label.implicitHeight + Theme.space
+    radius: height / 2
+    color: mouse.containsMouse || popup.visible ? Theme.surface : "transparent"
+
+    // Months away from the current one that the popup is showing.
+    property int offset: 0
+    readonly property date shown: new Date(time.date.getFullYear(), time.date.getMonth() + offset, 1)
 
     SystemClock {
         id: time
         precision: SystemClock.Minutes
     }
 
+    Text {
+        id: label
+        anchors.centerIn: parent
+        color: Theme.text
+        font.pixelSize: Theme.fontSize
+        text: Qt.formatDateTime(time.date, "ddd d MMM  ·  HH:mm")
+    }
+
     MouseArea {
+        id: mouse
         anchors.fill: parent
-        onClicked: popup.visible = !popup.visible
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: {
+            clock.offset = 0;
+            popup.visible = !popup.visible;
+        }
+    }
+
+    component Arrow: Text {
+        id: arrow
+        property int step
+        width: 24
+        color: hover.containsMouse ? Theme.accent : Theme.muted
+        font.pixelSize: Theme.fontSize
+        horizontalAlignment: Text.AlignHCenter
+
+        MouseArea {
+            id: hover
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: clock.offset += arrow.step
+        }
     }
 
     PopupWindow {
         id: popup
         anchor.item: clock
+        anchor.rect.x: (clock.width - width) / 2
         anchor.rect.y: clock.height + Theme.space
-        implicitWidth: 260
-        implicitHeight: month.implicitHeight + 2 * Theme.space
-        color: Theme.background
+        implicitWidth: 272
+        implicitHeight: month.implicitHeight + 3 * Theme.space
+        color: "transparent"
 
-        Column {
-            id: month
-            anchors {
-                left: parent.left
-                right: parent.right
-                top: parent.top
-                margins: Theme.space
-            }
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radius
+            color: Theme.background
 
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                color: Theme.text
-                text: Qt.formatDate(time.date, "MMMM yyyy")
-            }
-
-            DayOfWeekRow {
-                width: parent.width
-                delegate: Text {
-                    required property string shortName
-                    text: shortName
-                    color: Theme.muted
-                    horizontalAlignment: Text.AlignHCenter
+            Column {
+                id: month
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    top: parent.top
+                    margins: Theme.space * 1.5
                 }
-            }
+                spacing: Theme.space
 
-            MonthGrid {
-                width: parent.width
-                month: time.date.getMonth()
-                year: time.date.getFullYear()
-                delegate: Text {
-                    required property var model
-                    text: model.day
-                    color: model.today ? Theme.accent : Theme.text
-                    font.bold: model.today
-                    opacity: model.month === time.date.getMonth() ? 1 : 0.35
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
+                Row {
+                    width: parent.width
+
+                    Arrow {
+                        text: "‹"
+                        step: -1
+                    }
+
+                    Text {
+                        width: parent.width - 48
+                        horizontalAlignment: Text.AlignHCenter
+                        color: Theme.text
+                        font.pixelSize: Theme.fontSize
+                        font.bold: true
+                        text: Qt.formatDate(clock.shown, "MMMM yyyy")
+                    }
+
+                    Arrow {
+                        text: "›"
+                        step: 1
+                    }
+                }
+
+                DayOfWeekRow {
+                    width: parent.width
+                    delegate: Text {
+                        required property string shortName
+                        text: shortName
+                        color: Theme.muted
+                        font.pixelSize: Theme.smallFontSize
+                        horizontalAlignment: Text.AlignHCenter
+                    }
+                }
+
+                MonthGrid {
+                    width: parent.width
+                    month: clock.shown.getMonth()
+                    year: clock.shown.getFullYear()
+                    delegate: Item {
+                        id: day
+                        required property var model
+                        implicitWidth: 28
+                        implicitHeight: 24
+
+                        Rectangle {
+                            anchors.centerIn: parent
+                            width: 24
+                            height: 24
+                            radius: 12
+                            visible: day.model.today
+                            color: Theme.accent
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: day.model.day
+                            color: day.model.today ? Theme.background : Theme.text
+                            font.pixelSize: Theme.smallFontSize
+                            font.bold: day.model.today
+                            opacity: day.model.month === clock.shown.getMonth() ? 1 : 0.35
+                        }
+                    }
                 }
             }
         }

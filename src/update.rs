@@ -2,10 +2,10 @@
 
 use crate::{
     scan,
-    store::{DraftInfo, Store, git},
+    store::{DraftInfo, Store, git, git_bytes},
 };
 use anyhow::{Context, Result, bail};
-use std::{collections::BTreeSet, fs, process::Command};
+use std::{collections::BTreeSet, fs, path::Path, process::Command};
 
 pub struct Change {
     pub id: String,
@@ -87,38 +87,10 @@ pub fn take(store: &Store, id: &str) -> Result<()> {
         let name = path
             .strip_prefix(&prefix)
             .context("unexpected path in update")?;
-        let show = |rev: &str| git(&upstream, &["show", &format!("{rev}:{path}")]);
-        let target = draft.join(name);
-        let Ok(theirs) = show(&change.id) else {
-            // Deleted upstream: follow only if the user never edited it.
-            if fs::read_to_string(&target).ok() == show(&parent).ok() {
-                fs::remove_file(&target)?;
-            } else {
-                conflicts.insert(name.to_owned());
-            }
-            continue;
-        };
-        if !target.exists() {
-            if let Some(dir) = target.parent() {
-                fs::create_dir_all(dir)?;
-            }
-            fs::write(&target, theirs)?;
-            continue;
-        }
-        let base = store.data.join("merge-base");
-        let new = store.data.join("merge-theirs");
-        fs::write(&base, show(&parent).unwrap_or_default())?;
-        fs::write(&new, theirs)?;
-        let status = Command::new("git")
-            .args(["merge-file", "-L", "yours", "-L", "base", "-L", "upstream"])
-            .args([&target, &base, &new])
-            .status()?;
-        match status.code() {
-            Some(0) => {}
-            Some(1..=127) => {
-                conflicts.insert(name.to_owned());
-            }
-            _ => bail!("git could not merge {name}; discard the draft"),
+        let show = |rev: &str| git_bytes(&upstream, &["show", &format!("{rev}:{path}")]).ok();
+        let versions = (show(&parent), show(&change.id));
+        if !merge_file(store, &draft.join(name), versions)? {
+            conflicts.insert(name.to_owned());
         }
     }
     let mut info: DraftInfo = store.draft_info(&change.part)?;
@@ -132,4 +104,50 @@ pub fn take(store: &Store, id: &str) -> Result<()> {
     }
     println!("then `kit try {0}` and `kit apply {0}`", change.part);
     Ok(())
+}
+
+/// Applies one upstream file to the draft. `false` means the user has to resolve it.
+fn merge_file(
+    store: &Store,
+    target: &Path,
+    (base, theirs): (Option<Vec<u8>>, Option<Vec<u8>>),
+) -> Result<bool> {
+    let yours = fs::read(target).ok();
+    // Unedited by the user: follow upstream, whatever kind of file it is.
+    if yours == base {
+        match theirs {
+            Some(new) => {
+                if let Some(dir) = target.parent() {
+                    fs::create_dir_all(dir)?;
+                }
+                fs::write(target, new)?;
+            }
+            None => fs::remove_file(target)?,
+        }
+        return Ok(true);
+    }
+    let (Some(yours), Some(theirs)) = (yours, theirs) else {
+        return Ok(false);
+    };
+    let base = base.unwrap_or_default();
+    // Binary files cannot be merged line by line; the user's copy stays.
+    if [&base, &yours, &theirs].iter().any(|v| v.contains(&0)) {
+        return Ok(yours == theirs);
+    }
+    let base_path = store.data.join("merge-base");
+    let theirs_path = store.data.join("merge-theirs");
+    fs::write(&base_path, base)?;
+    fs::write(&theirs_path, theirs)?;
+    let status = Command::new("git")
+        .args(["merge-file", "-L", "yours", "-L", "base", "-L", "upstream"])
+        .args([target, &base_path, &theirs_path])
+        .status()?;
+    match status.code() {
+        Some(0) => Ok(true),
+        Some(1..=127) => Ok(false),
+        _ => bail!(
+            "git could not merge {}; discard the draft",
+            target.display()
+        ),
+    }
 }

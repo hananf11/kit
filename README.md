@@ -2,7 +2,7 @@
 
 A desktop shell made of parts you can fork and still update, on [niri](https://github.com/niri-wm/niri) and [Quickshell](https://quickshell.org). "Kit" is a working name.
 
-**Early prototype.** Today it is a top bar with a clock and calendar. Tested headless with sway; not yet used as a daily desktop or run under niri.
+**Early prototype.** Today it is a wallpaper and a top bar with a clock and calendar. Tested headless with sway; not yet used as a daily desktop or run under niri.
 
 ## Install (Fedora)
 
@@ -34,6 +34,14 @@ kit updates          # upstream changes from a newer kit
 kit scan <id>
 kit take <id>        # three-way merge into a draft; or: kit skip <id>
 kit agent calendar "show week numbers"   # Pi edits the draft
+```
+
+## Your wallpaper
+
+```bash
+kit fork wallpaper
+cp photo.jpg ~/.local/share/kit/drafts/wallpaper/wallpaper.jpg
+kit apply wallpaper
 ```
 
 ## Scanning updates

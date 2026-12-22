@@ -1,0 +1,4 @@
+version = "0.1.0"
+purpose = "Desktop background. Replace wallpaper.jpg in a fork to use your own."
+provides = "background"
+access = []
