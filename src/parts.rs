@@ -1,9 +1,10 @@
 //! Built-in parts and turning a directory of parts into a runnable shell.
 
 use crate::{
+    palette,
     settings::{self, Setting, Values},
     store::copy_dir,
-    theme::Theme,
+    theme::Choice,
 };
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
@@ -73,12 +74,10 @@ pub fn write_builtins(parts: &Path) -> Result<()> {
 }
 
 /// Builds `out` as a runnable shell from a directory of parts.
-pub fn assemble(parts: &Path, values: &Values, theme: &Theme, out: &Path) -> Result<()> {
+pub fn assemble(parts: &Path, values: &Values, theme: &Choice, out: &Path) -> Result<()> {
     copy_dir(parts, &out.join("parts"))?;
-    // Parts import this by relative path.
-    let theme_dir = out.join("parts/theme");
-    fs::create_dir_all(&theme_dir)?;
-    fs::write(theme_dir.join("theme.js"), theme.javascript())?;
+    // The "background" interface's `picture` setting, for themes picked from the wallpaper.
+    let mut picture = None;
     let mut bar = None;
     let mut widgets = Vec::new();
     let mut background = String::new();
@@ -101,6 +100,7 @@ pub fn assemble(parts: &Path, values: &Values, theme: &Theme, out: &Path) -> Res
         match manifest.provides.as_str() {
             "bar" if bar.is_none() => bar = Some((name, property)),
             "background" if background.is_empty() => {
+                picture = settings::file(&name, &manifest, values, &dir, "picture");
                 background = format!(
                     r#"
     Loader {{
@@ -123,6 +123,17 @@ pub fn assemble(parts: &Path, values: &Values, theme: &Theme, out: &Path) -> Res
             other => bail!("{name}: unsupported or duplicate interface \"{other}\""),
         }
     }
+    // Parts import this by relative path.
+    let javascript = match theme {
+        Choice::Fixed(theme) => theme.javascript(),
+        Choice::Wallpaper => {
+            let picture = picture.context("the wallpaper theme needs a background picture")?;
+            palette::from_picture(&std::path::absolute(picture)?)?.javascript()
+        }
+    };
+    let theme_dir = out.join("parts/theme");
+    fs::create_dir_all(&theme_dir)?;
+    fs::write(theme_dir.join("theme.js"), javascript)?;
     let (bar, property) = bar.context("no part provides \"bar\"")?;
     let mut properties = vec![format!("widgets: [{}]", widgets.join(", "))];
     properties.extend(property);

@@ -1,4 +1,5 @@
 mod agent;
+mod palette;
 mod parts;
 mod preview;
 mod run;

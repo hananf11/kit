@@ -1,7 +1,12 @@
 //! Loads a shell in a headless compositor inside bubblewrap: no network, no view of the user's
 //! home, runtime directory or session bus. Draft code runs here before anyone has approved it.
 
-use crate::{parts::assemble, settings::Values, store::Store, theme::Theme};
+use crate::{
+    parts::assemble,
+    settings::Values,
+    store::Store,
+    theme::{self, Choice},
+};
 use anyhow::{Context, Result, bail};
 use std::{env, fs, path::Path, process::Command};
 
@@ -83,15 +88,15 @@ pub fn draft(store: &Store, part: &str) -> Result<Report> {
 
 /// The live parts with different settings.
 pub fn settings(store: &Store, values: &Values) -> Result<Report> {
-    live(store, values, &store.theme()?)
+    live(store, values, &theme::active(store)?)
 }
 
 /// The live parts in a different theme.
-pub fn theme(store: &Store, theme: &Theme) -> Result<Report> {
+pub fn theme(store: &Store, theme: &Choice) -> Result<Report> {
     live(store, &store.values()?, theme)
 }
 
-fn live(store: &Store, values: &Values, theme: &Theme) -> Result<Report> {
+fn live(store: &Store, values: &Values, theme: &Choice) -> Result<Report> {
     let shell = store.data.join("candidate");
     if shell.exists() {
         fs::remove_dir_all(&shell)?;

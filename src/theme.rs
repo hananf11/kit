@@ -1,12 +1,24 @@
 //! Themes are data only, so sharing one cannot run anything. The core checks them and generates the
 //! `theme.js` that every part imports.
 
-use crate::{parts::check_name, preview, store::Store};
+use crate::{
+    parts::check_name,
+    preview,
+    store::{Store, write_atomic},
+};
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use std::{collections::BTreeMap, fs, io::Write, path::Path};
 
 const DEFAULT: &str = "dusk";
+/// Not a file: the colours are picked from the current wallpaper each time the shell is built.
+const FROM_WALLPAPER: &str = "wallpaper";
+
+/// What the user chose.
+pub enum Choice {
+    Fixed(Theme),
+    Wallpaper,
+}
 
 const BUILTIN: &[(&str, &str)] = &[
     ("daylight", include_str!("../themes/daylight.toml")),
@@ -64,7 +76,7 @@ fn luminance(colour: &str) -> Result<f64> {
         .sum())
 }
 
-fn contrast(a: &str, b: &str) -> Result<f64> {
+pub fn contrast(a: &str, b: &str) -> Result<f64> {
     let (a, b) = (luminance(a)?, luminance(b)?);
     Ok((a.max(b) + 0.05) / (a.min(b) + 0.05))
 }
@@ -121,6 +133,23 @@ impl Theme {
     }
 }
 
+fn active_name(store: &Store) -> String {
+    fs::read_to_string(store.data.join("theme-name")).unwrap_or_else(|_| DEFAULT.to_owned())
+}
+
+/// The active theme. A copy is kept, so editing or deleting the original changes nothing.
+pub fn active(store: &Store) -> Result<Choice> {
+    if active_name(store) == FROM_WALLPAPER {
+        return Ok(Choice::Wallpaper);
+    }
+    let theme = match fs::read_to_string(store.data.join("theme.toml")) {
+        Ok(text) => Theme::parse(&text).context("the active theme is damaged")?,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Theme::default_theme()?,
+        Err(err) => return Err(err).context("reading the active theme"),
+    };
+    Ok(Choice::Fixed(theme))
+}
+
 /// Built-in themes plus the user's, by name. The user's replace built-ins of the same name.
 fn library(store: &Store) -> Result<BTreeMap<String, String>> {
     let mut themes: BTreeMap<String, String> = BUILTIN
@@ -141,10 +170,11 @@ fn library(store: &Store) -> Result<BTreeMap<String, String>> {
 }
 
 pub fn list(store: &Store, json: bool) -> Result<()> {
-    let active = store.theme_name();
+    let active = active_name(store);
     // writeln, not println: piping into `head` must not panic.
     let mut out = std::io::stdout().lock();
-    let names: Vec<String> = library(store)?.into_keys().collect();
+    let mut names: Vec<String> = library(store)?.into_keys().collect();
+    names.push(FROM_WALLPAPER.to_owned());
     if json {
         let items: Vec<_> = names
             .iter()
@@ -162,12 +192,21 @@ pub fn list(store: &Store, json: bool) -> Result<()> {
 
 pub fn set(store: &Store, name: &str) -> Result<()> {
     store.state()?;
-    let text = library(store)?
-        .remove(name)
-        .with_context(|| format!("no theme \"{name}\"; see `kit theme list`"))?;
-    let theme = Theme::parse(&text).with_context(|| format!("theme {name}"))?;
-    preview::theme(store, &theme)?.ensure_ok()?;
-    store.set_theme(name, &text)?;
+    let (choice, text) = if name == FROM_WALLPAPER {
+        (Choice::Wallpaper, None)
+    } else {
+        let text = library(store)?
+            .remove(name)
+            .with_context(|| format!("no theme \"{name}\"; see `kit theme list`"))?;
+        let theme = Theme::parse(&text).with_context(|| format!("theme {name}"))?;
+        (Choice::Fixed(theme), Some(text))
+    };
+    preview::theme(store, &choice)?.ensure_ok()?;
+    if let Some(text) = text {
+        write_atomic(&store.data.join("theme.toml"), &text)?;
+    }
+    write_atomic(&store.data.join("theme-name"), name)?;
+    store.rebuild()?;
     println!("theme set to {name}");
     Ok(())
 }
@@ -179,6 +218,9 @@ pub fn import(store: &Store, file: &Path) -> Result<()> {
         .and_then(|n| n.to_str())
         .context("the file needs a name")?;
     check_name(name)?;
+    if name == FROM_WALLPAPER {
+        bail!("\"{name}\" is reserved; rename the file");
+    }
     let text = fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
     Theme::parse(&text)?;
     let folder = store.config.join("themes");

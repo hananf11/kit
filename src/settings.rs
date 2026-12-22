@@ -153,6 +153,26 @@ pub fn qml(part: &str, manifest: &Manifest, values: &Values, out: &Path) -> Resu
     Ok(format!("{{ {} }}", fields.join(", ")))
 }
 
+/// The file a part's file setting currently points at: the user's choice, or the part's own.
+pub fn file(
+    part: &str,
+    manifest: &Manifest,
+    values: &Values,
+    dir: &Path,
+    key: &str,
+) -> Option<PathBuf> {
+    let setting = manifest.settings.get(key)?;
+    let Kind::File { default, .. } = &setting.kind else {
+        return None;
+    };
+    let chosen = values
+        .get(part)
+        .and_then(|v| v.get(key))
+        .filter(|v| setting.accepts(v))
+        .and_then(Value::as_str);
+    Some(chosen.map_or_else(|| dir.join(default), PathBuf::from))
+}
+
 fn manifest(store: &Store, part: &str) -> Result<Manifest> {
     read_manifest(&store.part_dir(part)?)
 }

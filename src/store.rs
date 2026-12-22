@@ -3,7 +3,7 @@
 
 use crate::parts::{BUILTINS, assemble, check_name, write_builtins};
 use crate::settings::Values;
-use crate::theme::Theme;
+use crate::theme::{self, Choice, Theme};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -104,7 +104,7 @@ pub fn copy_dir(from: &Path, to: &Path) -> Result<()> {
 }
 
 /// Writes through a temporary file so an interrupted write leaves the old contents.
-fn write_atomic(path: &Path, contents: &str) -> Result<()> {
+pub fn write_atomic(path: &Path, contents: &str) -> Result<()> {
     let tmp = path.with_extension("tmp");
     fs::write(&tmp, contents)?;
     fs::rename(&tmp, path).with_context(|| format!("writing {}", path.display()))
@@ -214,33 +214,14 @@ impl Store {
         self.rebuild()
     }
 
-    /// The active theme. A copy is kept, so editing or deleting the original changes nothing.
-    pub fn theme(&self) -> Result<Theme> {
-        match fs::read_to_string(self.data.join("theme.toml")) {
-            Ok(text) => Theme::parse(&text).context("the active theme is damaged"),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Theme::default_theme(),
-            Err(err) => Err(err).context("reading the active theme"),
-        }
-    }
-
-    pub fn theme_name(&self) -> String {
-        fs::read_to_string(self.data.join("theme-name")).unwrap_or_else(|_| "dusk".to_owned())
-    }
-
-    pub fn set_theme(&self, name: &str, text: &str) -> Result<()> {
-        write_atomic(&self.data.join("theme.toml"), text)?;
-        write_atomic(&self.data.join("theme-name"), name)?;
-        self.rebuild()
-    }
-
     /// Makes the user's parts and settings live.
-    fn rebuild(&self) -> Result<()> {
+    pub fn rebuild(&self) -> Result<()> {
         let parts = self.repo().join("parts");
-        self.activate(&self.build(&parts, &self.values()?, &self.theme()?)?)
+        self.activate(&self.build(&parts, &self.values()?, &theme::active(self)?)?)
     }
 
     /// Creates a new generation without activating it.
-    pub fn build(&self, parts: &Path, values: &Values, theme: &Theme) -> Result<PathBuf> {
+    pub fn build(&self, parts: &Path, values: &Values, theme: &Choice) -> Result<PathBuf> {
         fs::create_dir_all(self.generations())?;
         let mut next = 0;
         for entry in fs::read_dir(self.generations())? {
@@ -277,7 +258,8 @@ impl Store {
             fs::remove_dir_all(&parts)?;
         }
         write_builtins(&parts)?;
-        self.activate(&self.build(&parts, &Values::new(), &Theme::default_theme()?)?)
+        let theme = Choice::Fixed(Theme::default_theme()?);
+        self.activate(&self.build(&parts, &Values::new(), &theme)?)
     }
 
     pub fn resume(&self) -> Result<()> {
@@ -364,7 +346,7 @@ impl Store {
         fs::remove_dir_all(parts.join(part))?;
         copy_dir(&self.draft(part), &parts.join(part))?;
         let shell = stage.join("shell");
-        assemble(&parts, &self.values()?, &self.theme()?, &shell)?;
+        assemble(&parts, &self.values()?, &theme::active(self)?, &shell)?;
         Ok(shell)
     }
 

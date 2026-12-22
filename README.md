@@ -77,6 +77,7 @@ Kit passes them to the part's `settings` property.
 ```bash
 kit theme list                 # dusk (default), midnight, daylight and yours
 kit theme set daylight         # checked headless first
+kit theme set wallpaper        # colours picked from your wallpaper, and follow it
 kit theme import mine.toml     # copies it to ~/.config/kit/themes/
 ```
 
@@ -92,6 +93,8 @@ font-size = 14   # optional, 10 to 18
 radius = 12      # optional, 0 to 24
 bar-height = 36  # optional, 28 to 64
 ```
+
+`wallpaper` makes a dark theme from the current picture and needs ImageMagick (`sudo dnf install ImageMagick`).
 
 Text that is hard to read is rejected. That check does not account for the wallpaper showing through a translucent bar. Themes style Kit's shell, not your apps.
 

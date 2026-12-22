@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Real quickshell in a headless sway: preview rejects a broken draft, and `kit run` rolls back a
-# broken part that reached the live shell. Needs sway, quickshell, grim, bubblewrap and python3.
+# broken part that reached the live shell. Needs sway, quickshell, grim, bubblewrap, python3 and ImageMagick.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cargo build --locked -q
@@ -49,6 +49,13 @@ chosen=$(readlink "$XDG_DATA_HOME/kit/current")
 echo "not a picture" >"$tmp/broken.png"
 if "$kit" set wallpaper picture "$tmp/broken.png"; then fail "a broken wallpaper was accepted"; fi
 [ "$(readlink "$XDG_DATA_HOME/kit/current")" = "$chosen" ] || fail "a refused wallpaper changed the shell"
+
+# Colours picked from the wallpaper follow it when it changes.
+"$kit" theme set wallpaper || fail "the wallpaper theme was refused"
+before=$(cat "$XDG_DATA_HOME/kit/current/parts/theme/theme.js")
+magick -size 64x64 'xc:#1e3cdc' "$tmp/blue.png"
+"$kit" set wallpaper picture "$tmp/blue.png" || fail "a blue wallpaper was refused"
+[ "$(cat "$XDG_DATA_HOME/kit/current/parts/theme/theme.js")" != "$before" ] || fail "the theme did not follow the wallpaper"
 
 : >"$tmp/sway.conf"
 WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
