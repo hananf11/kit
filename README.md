@@ -51,10 +51,10 @@ kit agent calendar "show week numbers"   # Pi edits the draft
 
 ## Experiments
 
-`scripts/try <name>` opens Kit under an experiment in a window on your current desktop. It keeps its Kit data in `target/try/<name>`, but apps opened inside it use your real files.
+`scripts/try <name>` opens Kit under an experiment in a window on your current desktop. It keeps its Kit data in `target/try/<name>`, but apps opened inside it use your real files. Helium (Alt+B) gets a separate, empty profile there.
 
 ```bash
-sudo dnf install wayfire quickshell alacritty cargo git bubblewrap
+sudo dnf install wayfire quickshell kitty fuzzel cargo git bubblewrap
 scripts/try wayfire   # floating windows, snapping, overview
 scripts/try niri      # niri with floating windows
 ```
@@ -145,11 +145,11 @@ See [AGENTS.md](AGENTS.md).
 |---|---|
 | Build (Rust 1.89 or newer; rustup also works) | `cargo rustfmt clippy gcc git` |
 | `scripts/check` and `scripts/shot` | `bubblewrap sway quickshell grim python3 ImageMagick` |
-| `scripts/try` | `quickshell alacritty dbus-daemon`, plus the experiment's compositor |
+| `scripts/try` | `quickshell kitty fuzzel dbus-daemon` (Helium optional), plus the experiment's compositor |
 | `kit run` on a real session | `quickshell`, plus `niri` (or Wayfire, trial only) |
 
 ```bash
-sudo dnf install cargo rustfmt clippy gcc git bubblewrap sway quickshell grim python3 ImageMagick wayfire alacritty dbus-daemon
+sudo dnf install cargo rustfmt clippy gcc git bubblewrap sway quickshell grim python3 ImageMagick wayfire kitty fuzzel dbus-daemon
 ```
 
 CI also runs these linters. Install them to see the same results locally: `shellcheck` (0.11.0), `actionlint` (1.7.12), `cargo-deny`, `zizmor` and `cargo-mutants`.

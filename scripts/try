@@ -31,6 +31,8 @@ printf '#!/bin/sh\nexec env "XDG_DATA_HOME=%s" "XDG_CONFIG_HOME=%s" quickshell -
 chmod +x "$start_shell"
 # Apps opened inside the experiment should use the normal folders.
 unset XDG_DATA_HOME XDG_CONFIG_HOME
+# Without this, some apps open on the outer desktop through X11.
+unset DISPLAY
 
 compositor=()
 # shellcheck source=/dev/null

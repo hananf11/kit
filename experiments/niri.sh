@@ -2,7 +2,7 @@
 # niri with every window floating. Nested niri uses Alt as Mod.
 compositor=(niri -c)
 
-echo "Alt+Enter terminal, Alt+E editor, Alt+F files, Alt+Q close, Alt+S overview"
+echo "Alt+Enter terminal, Alt+B browser, Alt+D any app, Alt+E editor, Alt+F files, Alt+Q close, Alt+S overview"
 echo "Alt+W previous window, Alt+drag move, Alt+right-drag resize"
 
 config() {
@@ -28,7 +28,9 @@ layer-rule {
     }
 }
 binds {
-    Mod+Return { spawn "alacritty" "-o" "window.opacity=0.85"; }
+    Mod+Return { spawn "kitty" "-o" "background_opacity=0.85"; }
+    Mod+B { spawn "helium" "--user-data-dir=$trial/helium" "--ozone-platform=wayland" "--no-first-run"; }
+    Mod+D { spawn "fuzzel"; }
     Mod+E { spawn "gnome-text-editor" "--standalone"; }
     Mod+F { spawn "nautilus" "--new-window"; }
     Mod+Q { close-window; }
