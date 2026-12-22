@@ -24,6 +24,7 @@ Breaking one of these is a bug, even if every check passes.
 8. `part.toml` permissions are declarations, not a sandbox. Never present them as enforced.
 9. Never write "safe" for a scan result. Report what was checked and by what.
 10. The lock screen and password prompts stay outside Kit.
+11. No agent sees or controls the user's real screen, windows or clipboard. Previews run in an isolated headless session.
 
 ## Code
 
@@ -48,12 +49,11 @@ Follow [DESIGN.md](DESIGN.md). After a visual change, open every popup you touch
 ## Checks
 
 ```bash
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-ci/guard.sh
-ci/e2e.sh    # needs sway, quickshell, grim, bubblewrap
+scripts/check          # format, lint, tests, guard, end to end
+scripts/shot calendar  # screenshot to target/shot.png
 ```
+
+See `.agents/skills/kit-dev/SKILL.md`.
 
 Git hooks autofix and check on commit, and test on push. Enable them once per clone:
 

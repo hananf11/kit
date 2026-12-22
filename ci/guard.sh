@@ -13,5 +13,5 @@ while IFS= read -r file; do
     echo "guard: $file has $lines lines (limit 500)" >&2
     failed=1
   fi
-done < <(git ls-files 'src/*.rs' 'tests/*.rs' '*.qml' '*.sh')
+done < <(git ls-files 'src/*.rs' 'tests/*.rs' '*.qml' '*.sh' 'scripts/*')
 exit "$failed"

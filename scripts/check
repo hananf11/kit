@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Everything to run before pushing. CI adds supply-chain and workflow checks.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck source=scripts/dev-env
+. scripts/dev-env
+cargo fmt --check
+cargo clippy --locked --all-targets -q -- -D warnings
+cargo test --locked -q
+ci/guard.sh
+ci/e2e.sh

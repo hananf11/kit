@@ -1,0 +1,8 @@
+# Source this. Set KIT_DEV_ROOT to use sway, quickshell and grim unpacked somewhere other than /.
+# shellcheck shell=bash
+if [ -n "${KIT_DEV_ROOT:-}" ]; then
+  export PATH=$KIT_DEV_ROOT/usr/bin:$PATH
+  export LD_LIBRARY_PATH=$KIT_DEV_ROOT/usr/lib64
+  export QML_IMPORT_PATH=$KIT_DEV_ROOT/usr/lib64/qt6/qml
+  export KIT_PREVIEW_BIND=$KIT_DEV_ROOT
+fi

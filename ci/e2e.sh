@@ -36,13 +36,9 @@ wait_for() {
 "$kit" fork calendar
 "$kit" try calendar || fail "the built-in parts did not load"
 
-# Open the popup and look for pure black in it: Qt's default text colour, unreadable on our background.
-draft=$XDG_DATA_HOME/kit/drafts/calendar/main.qml
-cp "$draft" "$tmp/calendar.qml"
-sed -i 's/id: popup$/id: popup\n        Timer { running: true; interval: 200; onTriggered: popup.visible = true }/' "$draft"
-"$kit" try calendar || fail "the calendar popup did not open"
-python3 ci/check_popup.py "$XDG_DATA_HOME/kit/preview/screenshot.png" || fail "the calendar popup is unreadable"
-cp "$tmp/calendar.qml" "$draft"
+# Qt's default text colour is pure black, unreadable on our background.
+python3 ci/check_popup.py "$(KIT_BIN=$kit scripts/shot calendar)" || fail "the calendar popup is unreadable"
+
 sed -i 's/color: Theme.text/nope: 1/' "$XDG_DATA_HOME/kit/drafts/calendar/main.qml"
 if "$kit" apply calendar --yes; then fail "a broken draft was applied"; fi
 
