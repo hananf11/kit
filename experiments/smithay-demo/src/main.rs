@@ -188,6 +188,7 @@ struct Demo {
     cursors: [MemoryRenderBuffer; 2],
     grab: Option<Grab>,
     log_ptr: bool,
+    force_redraw: bool,
 }
 
 impl Demo {
@@ -239,6 +240,7 @@ impl Demo {
             self.windows.last().map(|w| w.window.toplevel().unwrap().wl_surface().clone())
         };
         let kb = self.seat.get_keyboard().unwrap();
+        eprintln!("smithay-demo: keyboard focus -> {}", if self.locked { "lock surface" } else if surface.is_some() { "window" } else { "none" });
         kb.set_focus(self, surface, SERIAL_COUNTER.next_serial());
     }
 
@@ -732,6 +734,9 @@ impl SessionLockHandler for Demo {
         eprintln!("smithay-demo: session unlocked");
         self.locked = false;
         self.lock_surfaces.clear();
+        // The damage tracker does not notice the lock surface leaving, so the next frame must
+        // repaint everything.
+        self.force_redraw = true;
         self.focus_top();
     }
     fn new_surface(&mut self, surface: LockSurface, _: WlOutput) {
@@ -790,7 +795,12 @@ impl ImageCopyCaptureHandler for Demo {
     }
     fn new_session(&mut self, session: Session) { self.sessions.push(session); }
     // Frames are filled from the next redraw, while the framebuffer is bound.
-    fn frame(&mut self, _: &SessionRef, frame: Frame) { self.captures.push(frame); }
+    fn frame(&mut self, _: &SessionRef, frame: Frame) {
+        self.captures.push(frame);
+        // A capture renders on the next frame; force it to repaint everything, since pending
+        // damage may be empty.
+        self.force_redraw = true;
+    }
 }
 impl smithay::wayland::pointer_constraints::PointerConstraintsHandler for Demo {}
 delegate_dispatch2!(Demo);
@@ -858,6 +868,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ],
         grab: None,
         log_ptr: std::env::var_os("SMITHAY_DEMO_LOG_POINTER").is_some(),
+        force_redraw: false,
     };
     let _ = (&state.deco_state, &state.socket, PopupKind::Xdg as fn(_) -> _);
 
@@ -889,7 +900,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         WinitEvent::Redraw => {
             let size = backend.window_size();
-            let age = backend.buffer_age().unwrap_or(0);
+            let age = if s.force_redraw {
+                s.force_redraw = false;
+                0
+            } else {
+                backend.buffer_age().unwrap_or(0)
+            };
             {
                 let (renderer, mut fb) = backend.bind().unwrap();
                 let els = s.elements(renderer);

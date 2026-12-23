@@ -1,0 +1,30 @@
+version = "0.1.0"
+purpose = "Lock screen: wallpaper, clock, password and fingerprint. Runs as its own Quickshell, outside the shell."
+provides = "lock"
+access = []
+
+[settings.clock]
+type = "choice"
+label = "Clock"
+default = "24-hour"
+options = ["24-hour", "12-hour"]
+
+[settings.dim]
+type = "int"
+label = "Wallpaper dimming (%)"
+help = "How much black goes over the wallpaper."
+default = 60
+min = 0
+max = 90
+
+[settings.blur]
+type = "bool"
+label = "Blur the wallpaper"
+help = "Needs the GPU renderer. With the software renderer the screen stays sharp."
+default = false
+
+[settings.fingerprint]
+type = "bool"
+label = "Fingerprint button"
+help = "Shows a button that checks the fingerprint reader with fprintd."
+default = true

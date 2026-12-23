@@ -27,7 +27,9 @@ clean=(env -i "HOME=$dir/home" "XDG_RUNTIME_DIR=$dir/run" "LANG=en_NZ.UTF-8" "_W
 outer=$!
 # Also unmount and reap the FUSE helpers (gvfs, portal) that the private session bus starts.
 cleanup() {
-  kill "${comp:-0}" "$outer" || true
+  kill "${comp:-0}" "$outer" 2>/dev/null || true
+  # dbus-run-session does not pass the kill to the compositor child, so kill it by path too.
+  pkill -f "$here/target/debug/smithay-demo" 2>/dev/null || true
   sleep 1
   for m in gvfs doc; do fusermount3 -uz "$dir/run/$m" || true; done
 }
@@ -37,11 +39,14 @@ sleep 1
 outer_sock=$(cd "$dir/run" && ls -d wayland-? | head -1)
 cargo build -q --manifest-path "$here/Cargo.toml" --bins
 bin=$here/target/debug
-# The lock test needs the demo PAM ready before the compositor starts.
-mkdir -p "$here/pam.d"
-printf 'auth sufficient pam_permit.so\naccount sufficient pam_permit.so\n' >"$here/pam.d/swaylock"
+# Lock screen: Kit's lock part as its own Quickshell, checking the REAL PAM stack (/etc/pam.d/swaylock)
+# against a FAKE shadow where hekf's password is "password". The fake shadow is sandbox-only.
+helper=$("$here/build-pam-auth.sh")
+fake_shadow=$dir/fake-shadow
+printf 'hekf:%s:19000:0:99999:7:::\n' "$(openssl passwd -6 password)" >"$fake_shadow"
+chmod 644 "$fake_shadow"
 "${clean[@]}" "WAYLAND_DISPLAY=$outer_sock" WINIT_UNIX_BACKEND=wayland RUST_LOG=info SMITHAY_DEMO_LOG_POINTER=1 \
-  "SMITHAY_DEMO_LOCK=bwrap --ro-bind /usr /usr --ro-bind /etc /etc --symlink /usr/lib64 /lib64 --symlink /usr/lib /lib --symlink /usr/bin /bin --ro-bind $here/pam.d /etc/pam.d --dev-bind /dev /dev --proc /proc --bind $dir/run $dir/run -- swaylock -f -c 221F2B" \
+  "SMITHAY_DEMO_LOCK=env KIT_LOCK_TRACE=$dir/trace.log KIT_LOCK_DATA=$dir/kit-trial/data KIT_LOCK_AUTH=$helper KIT_LOCK_USER=hekf KIT_LOCK_AUTH_WRAPPER=$here/sandbox-auth.sh KIT_FAKE_SHADOW=$fake_shadow QT_QUICK_BACKEND=software $here/lock-client.sh" \
   dbus-run-session "$bin/smithay-demo" >"$dir/compositor.log" 2>&1 &
 comp=$!
 sleep 4
@@ -157,19 +162,45 @@ magick montage -label 'before click' in-1a-before-click.png -label 'popup open' 
   -label 'after dismiss' in-1c-after-dismiss.png -fill white -pointsize 18 \
   -tile 3x -geometry 640x400+4+4 -background '#111' "$dir/grid4.png"
 
-# --- lock screen: Alt+L locks, the demo PAM accepts any password, typing unlocks -------------------
-mkdir -p "$here/pam.d"
-printf 'auth sufficient pam_permit.so\naccount sufficient pam_permit.so\n' >"$here/pam.d/swaylock"
+# --- lock screen: Alt+L starts Kit's lock part; real PAM against the fake shadow ----------------------
+# Helper alone first: wrong password rejected (1), "password" accepted (0), under the fake shadow.
+h() { printf '%s\n' "$1" | "$here/sandbox-auth.sh" "$helper" swaylock hekf >/dev/null 2>&1; echo $?; }
+check "L0a helper rejects wrong password (exit 1)" "[ \"\$(KIT_FAKE_SHADOW='$fake_shadow' h wrongpass)\" = 1 ]"
+check "L0b helper accepts 'password' (exit 0)" "[ \"\$(KIT_FAKE_SHADOW='$fake_shadow' h password)\" = 0 ]"
 press KEY_LEFTALT KEY_L
-sleep 3
-grep -q 'session locked' "$dir/compositor.log" && echo "PASS L1 session locked per log" || { echo "FAIL L1 lock"; fail=$((fail+1)); }
+sleep 6
 ishot 13-locked
-locked=$(count 13-locked 221F2B)
-[ "$locked" -gt 900000 ] && echo "PASS L2 lock surface covers screen ($locked px)" || { echo "FAIL L2 lock surface ($locked px)"; fail=$((fail+1)); }
-# Type the password and press Enter. PAM in the demo accepts any password.
-"${clean[@]}" "WAYLAND_DISPLAY=$outer_sock" python3 /tmp/kitdeps/wf/keys.py "$dir/run/test.sock" \
-  KEY_P KEY_A KEY_S KEY_S KEY_W KEY_O KEY_R KEY_D KEY_ENTER >/dev/null
-sleep 4
-grep -q 'session unlocked' "$dir/compositor.log" && echo "PASS L3 unlocked by password" || { echo "FAIL L3 unlock"; fail=$((fail+1)); }
-rm -rf "$here/pam.d"
+check "L1 session locked per compositor log" "grep -q 'session locked' '$log'"
+# Distinct colours: dimmed wallpaper (many colours), clock text, field surface #35303F at 85% over dim.
+lockcolors=$(magick "$dir/in-13-locked.png" -format %k info:)
+check "L2 lock screen is the styled one: text-colour clock + accent avatar + many wallpaper colours" "[ $(count 13-locked F2E9E1) -gt 1500 ] && [ $(count 13-locked F6B76B) -gt 3000 ] && [ $lockcolors -gt 500 ] && [ $(count 13-locked 221F2B) -lt 100000 ]"
+check "L2b no bar/desktop visible (top rows dimmed, not bar)" "[ $(magick "$dir/in-13-locked.png" -crop 1280x36+0+0 -format '%[fx:mean]' info:  | awk '{print ($1<0.5)?1:0}') = 1 ]"
+# Realistic typing: press+release per key at fast-human pacing, so key repeat never interferes.
+typ() { python3 /tmp/kitdeps/wf/type.py "$dir/run/test.sock" 80 "$@" >/dev/null; sleep 1; }
+typ KEY_W KEY_R KEY_O KEY_N KEY_G KEY_P KEY_A KEY_S KEY_S
+ishot 14-typed
+typ KEY_ENTER
+sleep 5
+ishot 15-wrong
+check "L3 wrong password: rejected (auth trace rc=1) and still locked (no unlock in log)" "grep -q ' -> rc=1' '$dir/trace.log' && ! grep -q 'session unlocked' '$log'"
+check "L3b error state visible (red #E57373 border/text)" "[ $(count 15-wrong E57373) -gt 100 ]"
+check "L3c typed dots shown masked before submit (text colour grew)" "[ $(count 14-typed F2E9E1) -gt $(count 13-locked F2E9E1) ]"
+typ KEY_P KEY_A KEY_S KEY_S KEY_W KEY_O KEY_R KEY_D
+typ KEY_ENTER
+sleep 5
+ishot 16-unlocked
+sleep 3
+ishot 17-unlocked
+check "L4 'password' unlocks: 'session unlocked' in log" "grep -q 'session unlocked' '$log'"
+# The bar text can lag a frame after unlock; poke the session and reshoot before failing.
+if ! magick "$dir/in-17-unlocked.png" -crop 1280x36+0+0 +repage -format %c histogram:info:- | grep -qi '#F2E9E1'; then
+  typ KEY_X; sleep 2; ishot 17-unlocked
+fi
+check "L4b screenshot back on desktop (bar text colour + no lock accent avatar)" "[ \$(magick '$dir/in-17-unlocked.png' -crop 1280x36+0+0 +repage -format %c histogram:info:- | grep -ci '#F2E9E1') -ge 1 ] && [ $(count 17-unlocked F6B76B) -lt 3000 ]"
+# Fingerprint: only that fprintd-verify runs and reports; no match is expected (and not attempted) here.
+fprc=0; fp=$(timeout 10 env -i PATH=/usr/bin:/bin DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent fprintd-verify hekf 2>&1 </dev/null) || fprc=$?
+echo "fprintd-verify with a dead system bus (never touches the sensor): rc=$fprc: $(echo "$fp" | head -2)"
+check "L5 fprintd-verify runs and reports an error when the bus is unreachable" "[ -n \"\$fp\" ] && [ $fprc -ne 124 ]"
+magick montage -label 'locked' in-13-locked.png -label 'wrong password' in-15-wrong.png -label 'unlocked' in-17-unlocked.png \
+  -fill white -pointsize 18 -tile 3x -geometry 640x400+4+4 -background '#111' "$dir/grid5.png"
 exit "$fail"
