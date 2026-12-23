@@ -36,7 +36,7 @@ sleep 1
 outer_sock=$(cd "$dir/run" && ls -d wayland-? | head -1)
 cargo build -q --manifest-path "$here/Cargo.toml" --bins
 bin=$here/target/debug
-"${clean[@]}" "WAYLAND_DISPLAY=$outer_sock" WINIT_UNIX_BACKEND=wayland RUST_LOG=info \
+"${clean[@]}" "WAYLAND_DISPLAY=$outer_sock" WINIT_UNIX_BACKEND=wayland RUST_LOG=info SMITHAY_DEMO_LOG_POINTER=1 \
   dbus-run-session "$bin/smithay-demo" >"$dir/compositor.log" 2>&1 &
 comp=$!
 sleep 4
@@ -60,6 +60,19 @@ ishot 4-right
 press KEY_LEFTALT KEY_Q
 sleep 2
 ishot 5-closed; list closed
+# --- pointer phase: window A snapped left, window B centred on top ---
+ptr() { python3 /tmp/kitdeps/wf/ptr.py "$dir/run/test.sock" "$@" && sleep 1.5; }
+press KEY_LEFTALT KEY_ENTER; sleep 3
+press KEY_LEFTALT KEY_LEFT              # A at 0,36 640x764
+press KEY_LEFTALT KEY_ENTER; sleep 3    # B centred 288,170 704x496, focused
+ishot 6-before-click
+ptr move 100 400; ishot 7-cursor
+ptr click 100 400; ishot 8-click-focus     # raises A
+ptr drag 200 50 300 90; ishot 9-dragged    # A -> 100,76
+press KEY_LEFTALT KEY_Q; sleep 2           # closes A (focused); B remains
+ptr move 986 400; ishot 10-edge-hover
+ptr drag 986 400 1026 400; ishot 11-resize-w
+ptr drag 600 659 600 699; ishot 12-resize-h
 # --- verification (logs + pixel counts, no image reading) ---
 fail=0
 check() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; fail=1; fi; }
@@ -81,9 +94,22 @@ check "8 toplevels client logs app_id=kitty + title" "grep -Eq 'app_id=kitty tit
 check "9 kitty confirm_os_window_close 0" "grep -qx 'confirm_os_window_close 0' '$dir/home/.config/kitty/kitty.conf'"
 check "10 layer-shell bound (global + bar rendered)" "grep -q zwlr_layer_shell_v1 '$dir/wayland-info.log' && [ $(count 1-start 35303F) -gt 20000 ]"
 check "grim screenshot shows dusk background" "[ $(count 1-start 221F2B) -gt 300000 ]"
+# Pointer checks. A = left-snapped window (top border row y=37 at x=300), B = centred one.
+check "11 cursor drawn at pointer (text colour inside arrow)" "[ $(px 7-cursor 103 405) = F2E9E1 ] && grep -q 'pointer at 100,400' '$log'"
+check "11b cursor absent colour elsewhere (arrow only ~ 100 px)" "[ $(count 7-cursor F2E9E1) -gt 60 ] && [ $(count 7-cursor F2E9E1) -lt 400 ]"
+check "12 unfocused A border before click, accent after (click-to-focus + raise)" "[ $(px 6-before-click 300 37) = 35303F ] && [ $(px 8-click-focus 300 37) = F6B76B ] && grep -q 'click focus window' '$log'"
+check "12b raise: B's border no longer accent after click" "[ $(px 6-before-click 800 171) = F6B76B ] && [ $(px 8-click-focus 800 171) = 35303F ]"
+check "13 button reached client (kitty client area)" "grep -q 'button 0x110 down' '$log' && grep -q 'button 0x110 up' '$log'"
+check "14 title drag moves A 0,36 -> 100,76 (committed on release)" "grep -q 'grab move' '$log' && grep -q 'grab end' '$log' && grep -q 'window at 100,76 size 640x764' '$log' && [ $(px 9-dragged 300 77) = F6B76B ]"
+check "15 resize cursor over edge (green plus)" "[ $(px 10-edge-hover 986 400) = 8FD3B6 ]"
+check "15b right-edge drag: B 704->744 wide" "grep -q 'window at 288,170 size 744x496' '$log'"
+check "15c bottom-edge drag: B height 496->536" "grep -q 'window at 288,170 size 744x536' '$log'"
 echo "title=$(count 2-kitty 35303F) accent=$(count 2-kitty F6B76B) bg=$(count 1-start 221F2B)"
 cd "$dir"
 magick montage -label '1 start' in-1-start.png -label '2 kitty' in-2-kitty.png -label '3 snap left' in-3-left.png \
   -label '4 snap right' in-4-right.png -label '5 closed' in-5-closed.png -fill white -pointsize 18 \
   -tile 3x -geometry 640x400+4+4 -background '#111' "$dir/grid2.png"
+magick montage -label 'cursor move' in-7-cursor.png -label 'click focus (A raised)' in-8-click-focus.png \
+  -label 'drag move (A)' in-9-dragged.png -label 'resize (B w+h)' in-12-resize-h.png -fill white -pointsize 18 \
+  -tile 2x -geometry 640x400+4+4 -background '#111' "$dir/grid3.png"
 exit "$fail"

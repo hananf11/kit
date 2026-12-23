@@ -5,7 +5,9 @@ use std::{ffi::OsString, process::Command, sync::Arc, time::Instant};
 
 use smithay::{
     backend::{
-        input::{Event, InputEvent, KeyState, KeyboardKeyEvent},
+        input::{
+            AbsolutePositionEvent, ButtonState, Event, InputEvent, KeyState, KeyboardKeyEvent, PointerButtonEvent,
+        },
         renderer::{
             damage::OutputDamageTracker,
             element::{
@@ -23,14 +25,14 @@ use smithay::{
     },
     delegate_dispatch2,
     desktop::{
-        LayerSurface, PopupKind, Window, layer_map_for_output,
+        LayerSurface, PopupKind, Window, WindowSurfaceType, layer_map_for_output,
         utils::send_frames_surface_tree,
     },
     input::{
         Seat, SeatHandler, SeatState,
         dnd::{DnDGrab, DndGrabHandler, GrabType, Source},
         keyboard::{FilterResult, keysyms},
-        pointer::{CursorImageStatus, Focus},
+        pointer::{ButtonEvent, CursorImageStatus, Focus, MotionEvent},
     },
     output::{Mode as OutMode, Output, PhysicalProperties, Subpixel},
     reexports::{
@@ -100,7 +102,45 @@ render_elements! {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Place { Center, Left, Right }
+enum Place { Center, Left, Right, Free }
+
+#[derive(Clone, Copy, PartialEq)]
+enum Zone { Client, Title, Edge { l: bool, r: bool, b: bool } }
+
+#[derive(Clone, Copy)]
+enum GrabKind { Move, Resize { l: bool, r: bool, b: bool } }
+
+struct Grab { kind: GrabKind, start: Point<f64, Logical>, frame: Rectangle<i32, Logical> }
+
+const BTN_LEFT: u32 = 0x110;
+const EDGE: f64 = 6.0;
+const MIN_W: i32 = 240;
+const MIN_H: i32 = 140;
+const CURSOR_FILL: u32 = 0xf2e9e1; // text
+const CURSOR_RESIZE: u32 = 0x8fd3b6;
+
+/// Draws a cursor bitmap from a shape mask: `fill` inside, a 1px dark outline around it.
+fn make_cursor(w: i32, h: i32, fill: u32, inside: impl Fn(f32, f32) -> bool) -> MemoryRenderBuffer {
+    let at = |x: i32, y: i32| x >= 0 && y >= 0 && x < w && y < h && inside(x as f32 + 0.5, y as f32 + 0.5);
+    let mut px = vec![0u8; (w * h * 4) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            let c = if at(x, y) { Some(fill) } else if (-1..=1).any(|dy| (-1..=1).any(|dx| at(x + dx, y + dy))) { Some(0x100e14) } else { None };
+            if let Some(c) = c {
+                let o = ((y * w + x) * 4) as usize;
+                px[o..o + 4].copy_from_slice(&[c as u8, (c >> 8) as u8, (c >> 16) as u8, 255]);
+            }
+        }
+    }
+    MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (w, h), 1, Transform::Normal, None)
+}
+
+fn zone_at(f: &Rectangle<i32, Logical>, p: Point<f64, Logical>) -> Zone {
+    let (x, y) = (p.x - f.loc.x as f64, p.y - f.loc.y as f64);
+    if y < TITLE as f64 { return Zone::Title; }
+    let (l, r, b) = (x < EDGE, x >= f.size.w as f64 - EDGE, y >= f.size.h as f64 - 8.0);
+    if l || r || b { Zone::Edge { l, r, b } } else { Zone::Client }
+}
 
 #[derive(Clone, Copy)]
 enum Action { SnapLeft, SnapRight, Spawn, Close }
@@ -110,6 +150,7 @@ struct Win {
     place: Place,
     foreign: ForeignToplevelHandle,
     frame: Rectangle<i32, Logical>,
+    logged: Rectangle<i32, Logical>,
     bar: Option<(MemoryRenderBuffer, (i32, bool))>,
     sides: [SolidColorBuffer; 3],
 }
@@ -139,6 +180,12 @@ struct Demo {
     copy_state: ImageCopyCaptureState,
     sessions: Vec<Session>,
     captures: Vec<Frame>,
+    pos: Point<f64, Logical>,
+    cursor_seen: bool,
+    cursor_resize: bool,
+    cursors: [MemoryRenderBuffer; 2],
+    grab: Option<Grab>,
+    log_ptr: bool,
 }
 
 impl Demo {
@@ -152,6 +199,7 @@ impl Demo {
     fn layout(&mut self) {
         let z = self.zone();
         let top = self.windows.len().wrapping_sub(1);
+        let dragging = self.grab.is_some();
         for (i, w) in self.windows.iter_mut().enumerate() {
             let (fx, fy, fw, fh) = match w.place {
                 Place::Center => {
@@ -160,10 +208,14 @@ impl Demo {
                 }
                 Place::Left => (z.loc.x, z.loc.y, z.size.w / 2, z.size.h),
                 Place::Right => (z.loc.x + z.size.w / 2, z.loc.y, z.size.w - z.size.w / 2, z.size.h),
+                Place::Free => (w.frame.loc.x, w.frame.loc.y, w.frame.size.w, w.frame.size.h),
             };
-            let moved = w.frame != Rectangle::new((fx, fy).into(), (fw, fh).into());
-            w.frame = Rectangle::new((fx, fy).into(), (fw, fh).into());
-            if moved { eprintln!("smithay-demo: window at {fx},{fy} size {fw}x{fh}"); }
+            let want = Rectangle::new((fx, fy).into(), (fw, fh).into());
+            w.frame = want;
+            if !dragging && w.logged != want {
+                w.logged = want;
+                eprintln!("smithay-demo: window at {fx},{fy} size {fw}x{fh}");
+            }
             let size = (fw - 2 * BORDER, fh - TITLE - BORDER);
             let top_level = w.window.toplevel().unwrap();
             top_level.with_pending_state(|s| {
@@ -203,6 +255,116 @@ impl Demo {
             _ => {}
         }
         self.layout();
+    }
+
+    fn hit(&self, p: Point<f64, Logical>) -> Option<usize> {
+        (0..self.windows.len()).rev().find(|&i| {
+            let f = self.windows[i].frame;
+            p.x >= f.loc.x as f64 && p.y >= f.loc.y as f64 && p.x < (f.loc.x + f.size.w) as f64 && p.y < (f.loc.y + f.size.h) as f64
+        })
+    }
+
+    fn layer_focus(&self, p: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
+        let map = layer_map_for_output(&self.output);
+        for layer in [Layer::Overlay, Layer::Top] {
+            if let Some(l) = map.layer_under(layer, p) {
+                let g = map.layer_geometry(l).unwrap();
+                if let Some((s, loc)) = l.surface_under(p - g.loc.to_f64(), WindowSurfaceType::ALL) {
+                    return Some((s, (g.loc + loc).to_f64()));
+                }
+            }
+        }
+        None
+    }
+
+    fn focus_under(&self, p: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
+        if self.locked {
+            return self.lock_surfaces.last().map(|l| (l.wl_surface().clone(), (0.0, 0.0).into()));
+        }
+        if let Some(f) = self.layer_focus(p) { return Some(f); }
+        let w = &self.windows[self.hit(p)?];
+        if zone_at(&w.frame, p) != Zone::Client { return None; }
+        let origin: Point<i32, Logical> = (w.frame.loc.x + BORDER, w.frame.loc.y + TITLE).into();
+        let origin = origin - w.window.geometry().loc;
+        let (s, loc) = w.window.surface_under(p - origin.to_f64(), WindowSurfaceType::ALL)?;
+        Some((s, (origin + loc).to_f64()))
+    }
+
+    fn pointer_motion(&mut self, p: Point<f64, Logical>, time: smithay::backend::input::InputTime) {
+        let size = self.output.current_mode().unwrap().size;
+        let p: Point<f64, Logical> = (p.x.clamp(0.0, size.w as f64 - 1.0), p.y.clamp(0.0, size.h as f64 - 1.0)).into();
+        self.pos = p;
+        self.cursor_seen = true;
+        if self.log_ptr { eprintln!("smithay-demo: pointer at {:.0},{:.0}", p.x, p.y); }
+        if let Some(g) = &self.grab {
+            let (dx, dy) = ((p.x - g.start.x).round() as i32, (p.y - g.start.y).round() as i32);
+            let f = g.frame;
+            let (mut x, mut y, mut w, mut h) = (f.loc.x, f.loc.y, f.size.w, f.size.h);
+            match g.kind {
+                GrabKind::Move => { x += dx; y = (y + dy).max(0); }
+                GrabKind::Resize { l, r, b } => {
+                    if r { w = (f.size.w + dx).max(MIN_W); }
+                    if l { w = (f.size.w - dx).max(MIN_W); x = f.loc.x + f.size.w - w; }
+                    if b { h = (f.size.h + dy).max(MIN_H); }
+                }
+            }
+            if let Some(win) = self.windows.last_mut() {
+                win.frame = Rectangle::new((x, y).into(), (w, h).into());
+                win.place = Place::Free;
+            }
+            self.layout();
+        } else {
+            self.cursor_resize = !self.locked
+                && self.layer_focus(p).is_none()
+                && self.hit(p).is_some_and(|i| matches!(zone_at(&self.windows[i].frame, p), Zone::Edge { .. }));
+        }
+        let focus = if self.grab.is_some() { None } else { self.focus_under(p) };
+        let ptr = self.seat.get_pointer().unwrap();
+        ptr.motion(self, focus, &MotionEvent { location: p, serial: SERIAL_COUNTER.next_serial(), time });
+        ptr.frame(self);
+    }
+
+    fn pointer_button(&mut self, button: u32, state: ButtonState, time: smithay::backend::input::InputTime) {
+        let p = self.pos;
+        if state == ButtonState::Pressed && button == BTN_LEFT && !self.locked && self.grab.is_none()
+            && self.layer_focus(p).is_none()
+        {
+            if let Some(i) = self.hit(p) {
+                if i + 1 != self.windows.len() {
+                    let w = self.windows.remove(i);
+                    self.windows.push(w);
+                    eprintln!("smithay-demo: click focus window {i} raised");
+                    self.layout();
+                }
+                let frame = self.windows.last().unwrap().frame;
+                let kind = match zone_at(&frame, p) {
+                    Zone::Title => Some(GrabKind::Move),
+                    Zone::Edge { l, r, b } => Some(GrabKind::Resize { l, r, b }),
+                    Zone::Client => None,
+                };
+                if let Some(kind) = kind {
+                    eprintln!("smithay-demo: grab {}", if matches!(kind, GrabKind::Move) { "move" } else { "resize" });
+                    self.cursor_resize = !matches!(kind, GrabKind::Move);
+                    self.grab = Some(Grab { kind, start: p, frame });
+                    // The client loses pointer focus for the duration of the grab.
+                    let ptr = self.seat.get_pointer().unwrap();
+                    ptr.motion(self, None, &MotionEvent { location: p, serial: SERIAL_COUNTER.next_serial(), time });
+                    ptr.frame(self);
+                    return;
+                }
+            }
+        }
+        if state == ButtonState::Released && self.grab.is_some() {
+            self.grab = None;
+            eprintln!("smithay-demo: grab end");
+            self.layout(); // logs the committed geometry
+            self.pointer_motion(p, time);
+            return;
+        }
+        if self.log_ptr { eprintln!("smithay-demo: button {button:#x} {}", if state == ButtonState::Pressed { "down" } else { "up" }); }
+        let ptr = self.seat.get_pointer().unwrap();
+        ptr.button(self, &ButtonEvent { serial: SERIAL_COUNTER.next_serial(), time, button, state });
+        ptr.frame(self);
     }
 
     fn title_bar(&mut self, i: usize) -> MemoryRenderBuffer {
@@ -259,6 +421,13 @@ impl Demo {
     fn elements(&mut self, r: &mut GlesRenderer) -> Vec<Elem<GlesRenderer>> {
         let mut out: Vec<Elem<GlesRenderer>> = Vec::new();
         let one = Scale::from(1.0);
+        if self.cursor_seen {
+            let (buf, hot) = if self.cursor_resize { (self.cursors[1].clone(), 8.0) } else { (self.cursors[0].clone(), 0.0) };
+            let p: Point<f64, Physical> = (self.pos.x - hot, self.pos.y - hot).into();
+            if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(r, p, &buf, None, None, None, Kind::Cursor) {
+                out.push(Elem::Mem(e));
+            }
+        }
         if self.locked {
             for l in &self.lock_surfaces {
                 out.extend(render_elements_from_surface_tree(r, l.wl_surface(), (0, 0), 1.0, 1.0, Kind::Unspecified));
@@ -396,6 +565,7 @@ impl XdgShellHandler for Demo {
             place: Place::Center,
             foreign,
             frame: Rectangle::default(),
+            logged: Rectangle::default(),
             bar: None,
             sides: Default::default(),
         });
@@ -544,6 +714,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut seat_state = SeatState::new();
     let mut seat = seat_state.new_wl_seat(&dh, "kit-demo");
     seat.add_keyboard(Default::default(), 200, 25)?;
+    seat.add_pointer();
 
     let source = ListeningSocketSource::new_auto()?;
     let socket = source.socket_name().to_os_string();
@@ -566,6 +737,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         copy_state: ImageCopyCaptureState::new::<Demo>(&dh),
         sessions: vec![],
         captures: vec![],
+        pos: (0.0, 0.0).into(),
+        cursor_seen: false,
+        cursor_resize: false,
+        cursors: [
+            // Arrow: triangle with the hotspot at its tip.
+            make_cursor(16, 20, CURSOR_FILL, |x, y| {
+                let side = |ax: f32, ay: f32, bx: f32, by: f32| (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+                let (d1, d2, d3) = (side(0.0, 0.0, 0.0, 17.0), side(0.0, 17.0, 11.0, 12.0), side(11.0, 12.0, 0.0, 0.0));
+                (d1 <= 0.0 && d2 <= 0.0 && d3 <= 0.0) || (d1 >= 0.0 && d2 >= 0.0 && d3 >= 0.0)
+            }),
+            // Resize: a plus, hotspot at its centre (8,8).
+            make_cursor(17, 17, CURSOR_RESIZE, |x, y| ((x - 8.5).abs() < 1.6 && (y - 8.5).abs() < 8.0) || ((y - 8.5).abs() < 1.6 && (x - 8.5).abs() < 8.0)),
+        ],
+        grab: None,
+        log_ptr: std::env::var_os("SMITHAY_DEMO_LOG_POINTER").is_some(),
     };
     let _ = (&state.deco_state, &state.socket, PopupKind::Xdg as fn(_) -> _);
 
@@ -584,6 +770,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         WinitEvent::Resized { size, .. } => {
             s.output.change_current_state(Some(OutMode { size, refresh: 60_000 }), None, None, None);
             s.layout();
+        }
+        WinitEvent::Input(InputEvent::PointerMotionAbsolute { event }) => {
+            let sz = s.output.current_mode().unwrap().size;
+            s.pointer_motion((event.x_transformed(sz.w), event.y_transformed(sz.h)).into(), Event::time(&event));
+        }
+        WinitEvent::Input(InputEvent::PointerButton { event }) => {
+            s.pointer_button(event.button_code(), event.state(), Event::time(&event));
         }
         WinitEvent::Input(InputEvent::Keyboard { event }) => {
             s.key(event.key_code(), event.state(), Event::time(&event));
