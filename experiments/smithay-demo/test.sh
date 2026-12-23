@@ -37,7 +37,11 @@ sleep 1
 outer_sock=$(cd "$dir/run" && ls -d wayland-? | head -1)
 cargo build -q --manifest-path "$here/Cargo.toml" --bins
 bin=$here/target/debug
+# The lock test needs the demo PAM ready before the compositor starts.
+mkdir -p "$here/pam.d"
+printf 'auth sufficient pam_permit.so\naccount sufficient pam_permit.so\n' >"$here/pam.d/swaylock"
 "${clean[@]}" "WAYLAND_DISPLAY=$outer_sock" WINIT_UNIX_BACKEND=wayland RUST_LOG=info SMITHAY_DEMO_LOG_POINTER=1 \
+  "SMITHAY_DEMO_LOCK=bwrap --ro-bind /usr /usr --ro-bind /etc /etc --symlink /usr/lib64 /lib64 --symlink /usr/lib /lib --symlink /usr/bin /bin --ro-bind $here/pam.d /etc/pam.d --dev-bind /dev /dev --proc /proc --bind $dir/run $dir/run -- swaylock -f -c 221F2B" \
   dbus-run-session "$bin/smithay-demo" >"$dir/compositor.log" 2>&1 &
 comp=$!
 sleep 4
@@ -152,4 +156,20 @@ magick montage -label 'cursor move' in-7-cursor.png -label 'click focus (A raise
 magick montage -label 'before click' in-1a-before-click.png -label 'popup open' in-1b-popup-open.png \
   -label 'after dismiss' in-1c-after-dismiss.png -fill white -pointsize 18 \
   -tile 3x -geometry 640x400+4+4 -background '#111' "$dir/grid4.png"
+
+# --- lock screen: Alt+L locks, the demo PAM accepts any password, typing unlocks -------------------
+mkdir -p "$here/pam.d"
+printf 'auth sufficient pam_permit.so\naccount sufficient pam_permit.so\n' >"$here/pam.d/swaylock"
+press KEY_LEFTALT KEY_L
+sleep 3
+grep -q 'session locked' "$dir/compositor.log" && echo "PASS L1 session locked per log" || { echo "FAIL L1 lock"; fail=$((fail+1)); }
+ishot 13-locked
+locked=$(count 13-locked 221F2B)
+[ "$locked" -gt 900000 ] && echo "PASS L2 lock surface covers screen ($locked px)" || { echo "FAIL L2 lock surface ($locked px)"; fail=$((fail+1)); }
+# Type the password and press Enter. PAM in the demo accepts any password.
+"${clean[@]}" "WAYLAND_DISPLAY=$outer_sock" python3 /tmp/kitdeps/wf/keys.py "$dir/run/test.sock" \
+  KEY_P KEY_A KEY_S KEY_S KEY_W KEY_O KEY_R KEY_D KEY_ENTER >/dev/null
+sleep 4
+grep -q 'session unlocked' "$dir/compositor.log" && echo "PASS L3 unlocked by password" || { echo "FAIL L3 unlock"; fail=$((fail+1)); }
+rm -rf "$here/pam.d"
 exit "$fail"

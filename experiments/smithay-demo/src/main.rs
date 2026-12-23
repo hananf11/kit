@@ -144,7 +144,7 @@ fn zone_at(f: &Rectangle<i32, Logical>, p: Point<f64, Logical>) -> Zone {
 }
 
 #[derive(Clone, Copy)]
-enum Action { SnapLeft, SnapRight, Spawn, Close }
+enum Action { SnapLeft, SnapRight, Spawn, Close, Lock }
 
 struct Win {
     window: Window,
@@ -245,7 +245,7 @@ impl Demo {
     fn act(&mut self, a: Action) {
         eprintln!("smithay-demo: action {}", match a {
             Action::SnapLeft => "snap-left", Action::SnapRight => "snap-right",
-            Action::Spawn => "spawn", Action::Close => "close",
+            Action::Spawn => "spawn", Action::Close => "close", Action::Lock => "lock",
         });
         match (a, self.windows.last_mut()) {
             (Action::Spawn, _) => {
@@ -254,6 +254,14 @@ impl Demo {
             (Action::SnapLeft, Some(w)) => w.place = Place::Left,
             (Action::SnapRight, Some(w)) => w.place = Place::Right,
             (Action::Close, Some(w)) => w.window.toplevel().unwrap().send_close(),
+            (Action::Lock, _) => {
+                // The lock command arrives as words in SMITHAY_DEMO_LOCK, usually swaylock under
+                // bubblewrap with a demo PAM that accepts any password.
+                let words = std::env::var_os("SMITHAY_DEMO_LOCK")
+                    .map(|c| c.to_string_lossy().split_whitespace().map(String::from).collect::<Vec<_>>())
+                    .unwrap_or_else(|| vec!["swaylock".into(), "-f".into(), "-c".into(), "221F2B".into()]);
+                let _ = Command::new(&words[0]).args(&words[1..]).env_remove("DISPLAY").spawn();
+            }
             _ => {}
         }
         self.layout();
@@ -551,6 +559,7 @@ impl Demo {
                 keysyms::KEY_Right => FilterResult::Intercept(Action::SnapRight),
                 keysyms::KEY_Return => FilterResult::Intercept(Action::Spawn),
                 keysyms::KEY_q => FilterResult::Intercept(Action::Close),
+                keysyms::KEY_l => FilterResult::Intercept(Action::Lock),
                 _ => FilterResult::Forward,
             }
         });
