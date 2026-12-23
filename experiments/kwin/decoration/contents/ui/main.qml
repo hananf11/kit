@@ -61,41 +61,84 @@ Decoration {
                 anchors.right: parent.right
                 anchors.rightMargin: Theme.space
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: Theme.space
+                spacing: 2
 
                 Control {
                     buttonType: DecorationOptions.DecorationButtonMinimize
-                    glyph: "–"
+                    icon: "minimize"
                 }
                 Control {
                     buttonType: DecorationOptions.DecorationButtonMaximizeRestore
-                    glyph: "□"
+                    icon: "maximize"
                 }
                 Control {
                     buttonType: DecorationOptions.DecorationButtonClose
-                    glyph: "×"
+                    icon: "close"
                 }
             }
         }
     }
 
+    // GNOME-like: no fill at rest, a soft circle on hover, thin line icons drawn from the theme text colour.
     component Control: DecorationButton {
         id: control
-        property string glyph
+        property string icon: "close"
+        readonly property color ink: root.active || hovered ? Theme.text : Theme.muted
 
-        width: 24
-        height: 24
+        width: 28
+        height: 28
 
         Rectangle {
-            anchors.fill: parent
-            radius: width / 2
-            color: control.hovered ? Theme.accent : Qt.alpha(Theme.text, 0.1)
+            anchors.centerIn: parent
+            width: 24
+            height: 24
+            radius: 12
+            color: control.pressed ? Qt.alpha(Theme.text, 0.22)
+                : control.hovered ? (control.icon === "close" ? Theme.accent : Qt.alpha(Theme.text, 0.14))
+                : "transparent"
+            Behavior on color { ColorAnimation { duration: 100 } }
+        }
 
-            Text {
+        Item {
+            anchors.centerIn: parent
+            width: 10
+            height: 10
+            readonly property color line: control.hovered && control.icon === "close" ? Theme.background : control.ink
+
+            // minimise
+            Rectangle {
+                visible: control.icon === "minimize"
                 anchors.centerIn: parent
-                text: control.glyph
-                color: control.hovered ? Theme.background : Theme.text
-                font.pixelSize: 16
+                width: 10; height: 1.5; radius: 1
+                color: parent.line
+            }
+            // maximise / restore
+            Rectangle {
+                visible: control.icon === "maximize"
+                anchors.fill: parent
+                radius: 2
+                color: "transparent"
+                border.width: 1.5
+                border.color: parent.line
+                Rectangle {
+                    visible: root.maximized
+                    x: 2; y: -3; width: 8; height: 8; radius: 2
+                    color: "transparent"
+                    border.width: 1.5
+                    border.color: parent.parent.line
+                    z: -1
+                }
+            }
+            // close
+            Repeater {
+                model: control.icon === "close" ? [45, -45] : []
+                Rectangle {
+                    required property int modelData
+                    anchors.centerIn: parent
+                    width: 13; height: 1.5; radius: 1
+                    rotation: modelData
+                    color: parent.line
+                }
             }
         }
     }

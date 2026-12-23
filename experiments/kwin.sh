@@ -15,12 +15,22 @@ compositor=(sh -c "$start" sh "$kwin" "$outer_display")
 echo "Alt+W: overview. Alt+arrows: snap. Alt+M maximise. Alt+Q close. Alt+Tab switch."
 echo "Alt+Enter terminal, Alt+B browser, Alt+E editor, Alt+F files"
 
+# Apps follow the theme: GTK apps get ADW_DEBUG_COLOR_SCHEME and Chromium gets --force-dark-mode only
+# when the theme background is dark (perceived luminance under 50%), else prefer-light and no flag.
+dark_flag=()
+scheme=prefer-light
+is_dark() {
+  local c
+  c=$(sed -n 's/^var background = "#\([0-9a-fA-F]*\)";/\1/p' "$theme")
+  [ $(((0x${c:0:2} * 299 + 0x${c:2:2} * 587 + 0x${c:4:2} * 114) / 1000)) -lt 128 ]
+}
+
 # A shortcut that starts a program needs a desktop file to point at.
 launcher() {
   local name=$1 key=$2
   shift 2
-  printf '[Desktop Entry]\nType=Application\nName=%s\nNoDisplay=true\nExec=env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME ADW_DEBUG_COLOR_SCHEME=prefer-dark %s\n' \
-    "$name" "$*" >"$kwin/data/applications/kit-$name.desktop"
+  printf '[Desktop Entry]\nType=Application\nName=%s\nNoDisplay=true\nExec=env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME ADW_DEBUG_COLOR_SCHEME=%s %s\n' \
+    "$name" "$scheme" "$*" >"$kwin/data/applications/kit-$name.desktop"
   printf '[services][kit-%s.desktop]\n_launch=%s\n\n' "$name" "$key" >>"$kwin/config/kglobalshortcutsrc"
 }
 
@@ -70,11 +80,15 @@ Window Quick Tile Right=Alt+Right,none,Quick Tile Window to the Right
 Window Quick Tile Top=Alt+Up,none,Quick Tile Window to the Top
 
 EOF
+  theme=$trial/data/kit/current/parts/theme/theme.js
+  if is_dark; then scheme=prefer-dark dark_flag=(--force-dark-mode); fi
   launcher terminal Alt+Return kitty -o background_opacity=0.92 -o "background=$(hex background)" \
     -o "foreground=$(hex text)" -o window_padding_width=10
   # Its own profile: otherwise a running Helium opens the window on the outer desktop.
-  launcher browser Alt+B helium "--user-data-dir=$trial/helium" --ozone-platform=wayland --no-first-run --force-dark-mode
+  launcher browser Alt+B helium "--user-data-dir=$trial/helium" --ozone-platform=wayland --no-first-run "${dark_flag[@]}"
   launcher editor Alt+E gnome-text-editor --standalone
   launcher files Alt+F nautilus --new-window
+  # DPI from the output size is nonsense when the output reports 0mm (nested), which crashes fuzzel.
+  launcher launcher Alt+D fuzzel --dpi-aware=no
   printf '#!/bin/sh\nexec "%s"\n' "$start_shell"
 }

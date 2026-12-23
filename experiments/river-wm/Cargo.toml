@@ -1,0 +1,13 @@
+[package]
+name = "river-wm"
+version = "0.1.0"
+edition = "2024"
+description = "Minimal demo window manager for river 0.5 (floating, snapping, title bars)"
+
+[workspace]
+
+[dependencies]
+wayland-client = "0.31"
+wayland-scanner = "0.31"
+bitflags = "2"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
