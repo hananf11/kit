@@ -5,6 +5,7 @@
 set -euo pipefail
 dir=/tmp/kitdeps/demo-smithay
 here=$(cd "$(dirname "$0")" && pwd)
+repo=$HOME/Documents/Programming/kit
 root=/tmp/kitdeps/root
 rm -rf "$dir"
 mkdir -p -m 700 "$dir/run" "$dir/home/.config/kitty"
@@ -46,7 +47,16 @@ ienv=("${clean[@]}" "WAYLAND_DISPLAY=$inner")
 press() { python3 /tmp/kitdeps/wf/keys.py "$dir/run/test.sock" "$@" && sleep 3; }
 ishot() { "${ienv[@]}" grim "$dir/in-$1.png" >>"$dir/grim.log" 2>&1 || echo "inner grim failed: $1" >>"$dir/grim.log"; }
 list() { "${ienv[@]}" "$bin/toplevels" 1 >"$dir/toplevels-$1.log" 2>&1 || true; }
-"${ienv[@]}" QT_QUICK_BACKEND=software quickshell -p "$here/bar.qml" >"$dir/bar.log" 2>&1 &
+# The real Kit shell: bar, calendar and wallpaper from target/try/smithay's data, as scripts/try sets up.
+trial=$dir/kit-trial
+data=$trial/data
+mkdir -p "$data" "$trial/config"
+"${clean[@]}" env "XDG_DATA_HOME=$data" "XDG_CONFIG_HOME=$trial/config" "$repo/target/debug/kit" init >/dev/null
+start_shell=$trial/start-shell
+printf '#!/bin/sh\nexec env "XDG_DATA_HOME=%s" "XDG_CONFIG_HOME=%s" quickshell -p "%s"\n' \
+  "$data" "$trial/config" "$data/kit/current/shell.qml" >"$start_shell"
+chmod +x "$start_shell"
+"${ienv[@]}" QT_QUICK_BACKEND=software "$start_shell" >"$dir/bar.log" 2>&1 &
 sleep 6
 ishot 1-start; list start
 press KEY_LEFTALT KEY_ENTER
@@ -87,13 +97,17 @@ check "5 alt+q closed it" "grep -q 'action close' '$log' && ! grep -q app_id=kit
 # Window 2-kitty is centred at 288,170: title bar 28px, border accent, rounded outer corner.
 check "6a title bar surface colour" "[ $(count 2-kitty 35303F) -gt 5000 ]"
 check "6b focused accent border" "[ $(count 2-kitty F6B76B) -gt 500 ]"
-check "6c rounded corner (corner px is background)" "[ $(px 2-kitty 288 170) = 221F2B ] && [ $(px 2-kitty 300 171) = F6B76B ]"
+# The corner shows whatever is behind the window (wallpaper with the real Kit shell), so only check
+# that the corner is NOT title-bar coloured.
+check "6c rounded corner (corner px not surface)" "[ $(px 2-kitty 288 170) != 35303F ] && [ $(px 2-kitty 300 171) = F6B76B ]"
 check "6d three dots (muted, in title bar row)" "[ $(magick "$dir/in-2-kitty.png" -crop 704x28+288+170 -format %c histogram:info:- | grep -ci '#B8AEC2') -ge 1 ] && [ $(magick "$dir/in-2-kitty.png" -crop 704x28+288+170 -fill black +opaque '#B8AEC2' -format %c histogram:info:- | grep -i 'B8AEC2' | awk -F: '{print $1+0}') -gt 60 ]"
 check "7 quickshell bar multi-colour in top 36 rows" "[ $(magick "$dir/in-1-start.png" -crop 1280x36+0+0 -format %c histogram:info:- | wc -l) -gt 2 ]"
 check "8 toplevels client logs app_id=kitty + title" "grep -Eq 'app_id=kitty title=.' '$dir/toplevels-kitty.log'"
 check "9 kitty confirm_os_window_close 0" "grep -qx 'confirm_os_window_close 0' '$dir/home/.config/kitty/kitty.conf'"
-check "10 layer-shell bound (global + bar rendered)" "grep -q zwlr_layer_shell_v1 '$dir/wayland-info.log' && [ $(count 1-start 35303F) -gt 20000 ]"
-check "grim screenshot shows dusk background" "[ $(count 1-start 221F2B) -gt 300000 ]"
+# The bar is translucent over the wallpaper, so rendering is proven by the compositor's own log.
+check "10 layer-shell bound (global + bar rendered)" "grep -q zwlr_layer_shell_v1 '$dir/wayland-info.log' && grep -q 'layer surface mapped' '$dir/compositor.log'"
+# With the real shell the wallpaper fills the screen; grim works if the shot varies at all.
+check "grim screenshot varies (wallpaper or background)" "[ $(magick $dir/in-1-start.png -format %c histogram:info:- | wc -l) -gt 3 ]"
 # Pointer checks. A = left-snapped window (top border row y=37 at x=300), B = centred one.
 check "11 cursor drawn at pointer (text colour inside arrow)" "[ $(px 7-cursor 103 405) = F2E9E1 ] && grep -q 'pointer at 100,400' '$log'"
 check "11b cursor absent colour elsewhere (arrow only ~ 100 px)" "[ $(count 7-cursor F2E9E1) -gt 60 ] && [ $(count 7-cursor F2E9E1) -lt 400 ]"

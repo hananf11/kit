@@ -599,6 +599,7 @@ impl XdgDecorationHandler for Demo {
 impl WlrLayerShellHandler for Demo {
     fn shell_state(&mut self) -> &mut WlrLayerShellState { &mut self.layer_state }
     fn new_layer_surface(&mut self, s: WlrLayerSurface, _: Option<WlOutput>, _: Layer, ns: String) {
+        eprintln!("smithay-demo: layer surface mapped ns={ns}");
         layer_map_for_output(&self.output).map_layer(&LayerSurface::new(s, ns)).unwrap();
     }
     fn layer_destroyed(&mut self, s: WlrLayerSurface) {
