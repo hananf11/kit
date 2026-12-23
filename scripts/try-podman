@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Runs a Kit demo inside a container, in a window on the host Wayland desktop.
+#
+# Builds on the host (fast, cached), then runs the prebuilt binary inside the container — the
+# container only supplies runtime libraries (quickshell, Qt, kitty, dbus), it never compiles. That
+# keeps the first run quick and the host's target/ the single source of truth. The container's rust
+# toolchain differs from the host's, so compiling inside it would force a full rebuild; KIT_TRY_
+# SKIP_BUILD (set below) stops scripts/try from doing that.
+#
+# Usage: scripts/try-podman [name]        (default: smithay)
+#   PODMAN=docker        use docker instead of podman
+#   KIT_DEMO_REBUILD=1   force a rebuild of the kit-demo image
+#   KIT_DEMO_GPU=1       pass /dev/dri through for hardware rendering (default: software)
+#
+# Only the Wayland socket is shared with the host. The lock screen needs real PAM, which a
+# container does not have for your user, so Alt+L will not authenticate inside the container.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+engine=${PODMAN:-podman}
+image=kit-demo
+name=${1:-smithay}
+
+: "${WAYLAND_DISPLAY:?needs a Wayland session}"
+case $WAYLAND_DISPLAY in
+  /*) socket=$WAYLAND_DISPLAY ;;
+  *) socket=${XDG_RUNTIME_DIR:?}/$WAYLAND_DISPLAY ;;
+esac
+[ -S "$socket" ] || { echo "no Wayland socket at $socket" >&2; exit 1; }
+
+# Build on the host and prepare the trial dir (theme, wallpaper, start-shell, config). The
+# container reuses this build, so it never recompiles.
+KIT_TRY_CONFIG_ONLY=1 scripts/try "$name" >/dev/null
+
+if [ -n "${KIT_DEMO_REBUILD:-}" ] || ! "$engine" image inspect "$image" >/dev/null 2>&1; then
+  "$engine" build -t "$image" -f Containerfile .
+fi
+
+uid=$(id -u)
+gid=$(id -g)
+user=$(id -un)
+
+# A fresh runtime dir on the host, owned by the user. Podman rejects uid=/gid= tmpfs options, and a
+# plain tmpfs would be owned by the container's root (a subuid under keep-id) that the demo cannot
+# write to, so mount a real directory the demo process owns. Cleaned on the next run.
+rundir=${XDG_CACHE_HOME:-$HOME/.cache}/kit-demo/run
+rm -rf "$rundir"
+mkdir -p "$rundir"
+chmod 700 "$rundir"
+
+# Mount the repo at the SAME absolute path it has on the host, not at /kit. Kit's `current`
+# generation is an absolute symlink into target/ (created by `kit init` on the host); mounting
+# elsewhere would leave that symlink dangling and the shell would fail to load. Keeping the path
+# identical makes the symlink resolve inside the container too.
+args=(--rm --name "kit-demo-$$" --security-opt label=disable
+  --volume "$PWD:$PWD"
+  --workdir "$PWD"
+  --volume "$rundir:/run/user/$uid"
+  --volume "$socket:/run/user/$uid/wayland-0"
+  --env WAYLAND_DISPLAY=wayland-0
+  --env "XDG_RUNTIME_DIR=/run/user/$uid"
+  --env "USER=$user"
+  --env LANG=C.UTF-8
+  --env KIT_TRY_SKIP_BUILD=1
+  --env HOME=/tmp/kit-home)
+if [ "$engine" = docker ]; then
+  args+=(--user "$uid:$gid")
+else
+  args+=(--userns=keep-id)
+fi
+if [ -n "${KIT_DEMO_GPU:-}" ] && [ -e /dev/dri ]; then
+  args+=(--device /dev/dri --env QT_QUICK_BACKEND=rhi)
+else
+  args+=(--env QT_QUICK_BACKEND=software --env LIBGL_ALWAYS_SOFTWARE=1)
+fi
+
+# KIT_TRY_SKIP_BUILD makes scripts/try reuse the host build instead of recompiling.
+# shellcheck disable=SC2016 # $HOME and $1 expand inside the container's shell, not the host's
+exec "$engine" run "${args[@]}" "$image" sh -c 'mkdir -p "$HOME"; exec scripts/try "$1"' sh "$name"

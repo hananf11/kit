@@ -8,8 +8,11 @@ echo "List windows from outside: toplevels (experiments/river-wm), uses ext_fore
 
 config() {
   local wm=$PWD/experiments/river-wm
-  cargo build -q --locked --manifest-path "$wm/Cargo.toml" >&2 ||
-    cargo build -q --manifest-path "$wm/Cargo.toml" >&2
+  # KIT_TRY_SKIP_BUILD: reuse the host build (see scripts/try-podman).
+  if [ -z "${KIT_TRY_SKIP_BUILD:-}" ]; then
+    cargo build -q --locked --manifest-path "$wm/Cargo.toml" >&2 ||
+      cargo build -q --manifest-path "$wm/Cargo.toml" >&2
+  fi
   cat <<EOF2
 export XDG_CURRENT_DESKTOP=river
 $wm/target/debug/river-wm 2>"$trial/wm.log" &

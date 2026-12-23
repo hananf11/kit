@@ -19,7 +19,10 @@ if [ -z "$name" ] || [ ! -f "$experiment" ]; then
   exit 2
 fi
 
-cargo build --locked -q
+# KIT_TRY_SKIP_BUILD reuses a build already done on the host. scripts/try-podman builds on the
+# host, then runs the container with this set, so the container never recompiles (the container's
+# rust toolchain differs from the host's, which would otherwise force a full rebuild).
+[ -n "${KIT_TRY_SKIP_BUILD:-}" ] || cargo build --locked -q
 # Its own Kit data and config, so a real install is never touched.
 trial=$PWD/target/try/$name
 start_shell=$trial/start-shell
