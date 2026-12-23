@@ -25,7 +25,8 @@ use smithay::{
     },
     delegate_dispatch2,
     desktop::{
-        LayerSurface, PopupKind, Window, WindowSurfaceType, layer_map_for_output,
+        LayerSurface, PopupKeyboardGrab, PopupKind, PopupManager, PopupPointerGrab, PopupUngrabStrategy, Window,
+        find_popup_root_surface, get_popup_toplevel_coords, WindowSurfaceType, layer_map_for_output,
         utils::send_frames_surface_tree,
     },
     input::{
@@ -161,6 +162,7 @@ struct Demo {
     dh: DisplayHandle,
     signal: LoopSignal,
     output: Output,
+    popups: PopupManager,
     windows: Vec<Win>, // bottom to top; the last one is focused
     locked: bool,
     lock_surfaces: Vec<LockSurface>,
@@ -277,11 +279,61 @@ impl Demo {
         None
     }
 
+    /// Quickshell's PopupWindow never takes an xdg_popup grab, so the compositor dismisses popups itself:
+    /// a press that lands neither on a popup surface nor on its parent layer surface sends popup_done.
+    fn dismiss_popups_outside(&mut self, p: Point<f64, Logical>) {
+        let mut roots: Vec<WlSurface> = self.windows.iter().map(|w| w.window.toplevel().unwrap().wl_surface().clone()).collect();
+        roots.extend(layer_map_for_output(&self.output).layers().map(|l| l.wl_surface().clone()));
+        let on_popup = self.focus_under(p).is_some_and(|(s, _)| self.popups.find_popup(&s).is_some());
+        let on_layer = self.layer_focus(p).is_some();
+        if on_popup || on_layer { return; }
+        for root in roots {
+            for (popup, _) in PopupManager::popups_for_surface(&root) {
+                eprintln!("smithay-demo: popup dismissed (outside click)");
+                let _ = PopupManager::dismiss_popup(&root, &popup);
+            }
+        }
+    }
+
+    fn popup_under(&self, p: Point<f64, Logical>) -> bool {
+        self.windows.iter().any(|w| {
+            let cloc: Point<i32, Logical> = (w.frame.loc.x + BORDER, w.frame.loc.y + TITLE).into();
+            w.window.surface_under(p - cloc.to_f64(), WindowSurfaceType::POPUP).is_some()
+        })
+    }
+
+    fn unconstrain_popup(&self, popup: &PopupSurface) {
+        let kind = PopupKind::Xdg(popup.clone());
+        let Ok(root) = find_popup_root_surface(&kind) else { return };
+        let layer_loc = {
+            let map = layer_map_for_output(&self.output);
+            map.layer_for_surface(&root, WindowSurfaceType::TOPLEVEL).and_then(|l| map.layer_geometry(l)).map(|g| g.loc)
+        };
+        let origin = match layer_loc {
+            Some(l) => l,
+            None => match self.windows.iter().find(|w| w.window.toplevel().is_some_and(|t| t.wl_surface() == &root)) {
+                Some(w) => (w.frame.loc.x + BORDER, w.frame.loc.y + TITLE).into(),
+                None => return,
+            },
+        };
+        let size = self.output.current_mode().unwrap().size;
+        let mut target = Rectangle::from_size((size.w, size.h).into());
+        target.loc -= get_popup_toplevel_coords(&kind);
+        target.loc -= origin;
+        popup.with_pending_state(|s| s.geometry = s.positioner.get_unconstrained_geometry(target));
+    }
+
     fn focus_under(&self, p: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
         if self.locked {
             return self.lock_surfaces.last().map(|l| (l.wl_surface().clone(), (0.0, 0.0).into()));
         }
         if let Some(f) = self.layer_focus(p) { return Some(f); }
+        for w in self.windows.iter().rev() {
+            let cloc: Point<i32, Logical> = (w.frame.loc.x + BORDER, w.frame.loc.y + TITLE).into();
+            if let Some((s, loc)) = w.window.surface_under(p - cloc.to_f64(), WindowSurfaceType::POPUP) {
+                return Some((s, (cloc + loc).to_f64()));
+            }
+        }
         let w = &self.windows[self.hit(p)?];
         if zone_at(&w.frame, p) != Zone::Client { return None; }
         let origin: Point<i32, Logical> = (w.frame.loc.x + BORDER, w.frame.loc.y + TITLE).into();
@@ -326,8 +378,10 @@ impl Demo {
 
     fn pointer_button(&mut self, button: u32, state: ButtonState, time: smithay::backend::input::InputTime) {
         let p = self.pos;
+        if state == ButtonState::Pressed && !self.locked { self.dismiss_popups_outside(p); }
         if state == ButtonState::Pressed && button == BTN_LEFT && !self.locked && self.grab.is_none()
             && self.layer_focus(p).is_none()
+            && !self.popup_under(p)
         {
             if let Some(i) = self.hit(p) {
                 if i + 1 != self.windows.len() {
@@ -529,6 +583,14 @@ impl CompositorHandler for Demo {
     }
     fn commit(&mut self, surface: &WlSurface) {
         on_commit_buffer_handler::<Self>(surface);
+        self.popups.commit(surface);
+        if let Some(PopupKind::Xdg(popup)) = self.popups.find_popup(surface) {
+            if !popup.is_initial_configure_sent() {
+                let g = popup.with_pending_state(|s| s.geometry);
+                eprintln!("smithay-demo: popup mapped at {},{} size {}x{} (relative to parent)", g.loc.x, g.loc.y, g.size.w, g.size.h);
+                popup.send_configure().ok();
+            }
+        }
         if !is_sync_subsurface(surface) {
             let mut root = surface.clone();
             while let Some(p) = get_parent(&root) { root = p; }
@@ -581,9 +643,43 @@ impl XdgShellHandler for Demo {
     }
     fn title_changed(&mut self, s: ToplevelSurface) { self.sync_foreign(&s); }
     fn app_id_changed(&mut self, s: ToplevelSurface) { self.sync_foreign(&s); }
-    fn new_popup(&mut self, _: PopupSurface, _: PositionerState) {} // popups unsupported in the demo
-    fn grab(&mut self, _: PopupSurface, _: wl_seat::WlSeat, _: Serial) {}
-    fn reposition_request(&mut self, _: PopupSurface, _: PositionerState, _: u32) {}
+    fn new_popup(&mut self, surface: PopupSurface, _: PositionerState) {
+        self.unconstrain_popup(&surface);
+        if let Err(e) = self.popups.track_popup(PopupKind::Xdg(surface)) {
+            eprintln!("smithay-demo: failed to track popup: {e}");
+        }
+    }
+    fn reposition_request(&mut self, surface: PopupSurface, positioner: PositionerState, token: u32) {
+        surface.with_pending_state(|s| {
+            s.geometry = positioner.get_geometry();
+            s.positioner = positioner;
+        });
+        self.unconstrain_popup(&surface);
+        surface.send_repositioned(token);
+    }
+    fn popup_destroyed(&mut self, _: PopupSurface) { eprintln!("smithay-demo: popup destroyed"); }
+    fn grab(&mut self, surface: PopupSurface, seat: wl_seat::WlSeat, serial: Serial) {
+        let Some(seat) = Seat::<Demo>::from_resource(&seat) else { return };
+        let kind = PopupKind::Xdg(surface);
+        let Ok(root) = find_popup_root_surface(&kind) else { return };
+        eprintln!("smithay-demo: popup grab requested");
+        let Ok(mut grab) = self.popups.grab_popup::<Demo>(root, kind, &seat, serial) else { return };
+        if let Some(kb) = seat.get_keyboard() {
+            if kb.is_grabbed() && !(kb.has_grab(serial) || kb.has_grab(grab.previous_serial().unwrap_or(serial))) {
+                grab.ungrab(PopupUngrabStrategy::All);
+                return;
+            }
+            kb.set_focus(self, grab.current_grab(), serial);
+            kb.set_grab(self, PopupKeyboardGrab::new(&grab), serial);
+        }
+        if let Some(ptr) = seat.get_pointer() {
+            if ptr.is_grabbed() && !(ptr.has_grab(serial) || ptr.has_grab(grab.previous_serial().unwrap_or_else(|| grab.serial()))) {
+                grab.ungrab(PopupUngrabStrategy::All);
+                return;
+            }
+            ptr.set_grab(self, PopupPointerGrab::new(&grab), serial, Focus::Keep);
+        }
+    }
     fn move_request(&mut self, _: ToplevelSurface, _: wl_seat::WlSeat, _: Serial) {}
     fn resize_request(&mut self, _: ToplevelSurface, _: wl_seat::WlSeat, _: Serial, _: xdg_toplevel::ResizeEdge) {}
 }
@@ -721,7 +817,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let socket = source.socket_name().to_os_string();
     let mut state = Demo {
         start: Instant::now(), socket: socket.clone(), dh: dh.clone(), signal: event_loop.get_signal(),
-        output: output.clone(), windows: vec![], locked: false, lock_surfaces: vec![],
+        output: output.clone(), popups: PopupManager::default(), windows: vec![], locked: false, lock_surfaces: vec![],
         compositor_state: CompositorState::new::<Demo>(&dh),
         xdg_shell_state: XdgShellState::new::<Demo>(&dh),
         deco_state: XdgDecorationState::new::<Demo>(&dh),
@@ -824,6 +920,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                 }
             }
+            s.popups.cleanup();
             s.send_frames();
             let _ = s.dh.flush_clients();
             backend.window().request_redraw();

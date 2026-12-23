@@ -59,6 +59,18 @@ chmod +x "$start_shell"
 "${ienv[@]}" QT_QUICK_BACKEND=software "$start_shell" >"$dir/bar.log" 2>&1 &
 sleep 6
 ishot 1-start; list start
+# --- popup phase: click the bar clock (probe: text-coloured pixel bbox in the bar row), calendar opens ---
+clockbox=$(magick "$dir/in-1-start.png" -crop 1280x36+0+0 +repage -fill white -fuzz 3% -opaque '#F2E9E1' -fill black +opaque white -trim -format '%w %h %X %Y' info:)
+echo "clock text bbox (w h x y): $clockbox"
+read -r cw ch cx cy <<<"${clockbox//[+]/ }"
+clock_x=$(( ${cx#+} + cw / 2 )); clock_y=18
+ptr() { python3 /tmp/kitdeps/wf/ptr.py "$dir/run/test.sock" "$@" && sleep 1.5; }
+ptr move 640 500
+ishot 1a-before-click
+ptr click $clock_x $clock_y; sleep 2
+ishot 1b-popup-open
+ptr click 640 700; sleep 2
+ishot 1c-after-dismiss
 press KEY_LEFTALT KEY_ENTER
 sleep 4
 ishot 2-kitty; list kitty
@@ -118,6 +130,17 @@ check "14 title drag moves A 0,36 -> 100,76 (committed on release)" "grep -q 'gr
 check "15 resize cursor over edge (green plus)" "[ $(px 10-edge-hover 986 400) = 8FD3B6 ]"
 check "15b right-edge drag: B 704->744 wide" "grep -q 'window at 288,170 size 744x496' '$log'"
 check "15c bottom-edge drag: B height 496->536" "grep -q 'window at 288,170 size 744x536' '$log'"
+# Popup checks. Region below the bar (y>=36): calendar background (#221f2b) is also the clear colour, so
+# test the popup by what differs between before/after: surface/accent/text pixels in a crop under the clock.
+popcrop() { magick "$dir/in-$1.png" -crop 340x420+$((clock_x-170))+36 +repage -format %c histogram:info:- | wc -l; }
+popdiff() { magick compare -metric AE "$dir/in-$1.png" "$dir/in-$2.png" null: 2>&1 | awk '{print int($1)}'; }
+check "16 popup mapped as xdg_popup child of the bar (compositor log)" "grep -q 'popup mapped at' '$log'"
+check "16b popup tracked; Quickshell requests no xdg grab so compositor dismisses (log)" "grep -q 'popup mapped at' '$log' && ! grep -q 'popup grab requested' '$log'"
+check "16c popup region differs from before (>5000 px changed below bar)" "[ \$(magick compare -metric AE -crop 340x420+$((clock_x-170))+36 '$dir/in-1a-before-click.png' '$dir/in-1b-popup-open.png' null: 2>&1 | awk '{print int(\$1)}') -gt 5000 ]"
+check "16d popup contains dusk background #221f2b below bar" "[ \$(magick '$dir/in-1b-popup-open.png' -crop 340x420+$((clock_x-170))+36 +repage -format %c histogram:info:- | grep -ci '#221F2B') -ge 1 ]"
+check "16e popup has accent/text pixels (calendar content)" "[ \$(magick '$dir/in-1b-popup-open.png' -crop 340x420+$((clock_x-170))+36 +repage -format %c histogram:info:- | grep -ciE '#F2E9E1|#F6B76B|#B8AEC2') -ge 1 ]"
+check "17 outside click dismisses (region matches before-click again)" "[ \$(magick compare -metric AE -crop 340x420+$((clock_x-170))+36 '$dir/in-1a-before-click.png' '$dir/in-1c-after-dismiss.png' null: 2>&1 | awk '{print int(\$1)}') -lt 500 ]"
+check "17b dismissed per compositor log" "grep -q 'popup dismissed' '$log'"
 echo "title=$(count 2-kitty 35303F) accent=$(count 2-kitty F6B76B) bg=$(count 1-start 221F2B)"
 cd "$dir"
 magick montage -label '1 start' in-1-start.png -label '2 kitty' in-2-kitty.png -label '3 snap left' in-3-left.png \
@@ -126,4 +149,7 @@ magick montage -label '1 start' in-1-start.png -label '2 kitty' in-2-kitty.png -
 magick montage -label 'cursor move' in-7-cursor.png -label 'click focus (A raised)' in-8-click-focus.png \
   -label 'drag move (A)' in-9-dragged.png -label 'resize (B w+h)' in-12-resize-h.png -fill white -pointsize 18 \
   -tile 2x -geometry 640x400+4+4 -background '#111' "$dir/grid3.png"
+magick montage -label 'before click' in-1a-before-click.png -label 'popup open' in-1b-popup-open.png \
+  -label 'after dismiss' in-1c-after-dismiss.png -fill white -pointsize 18 \
+  -tile 3x -geometry 640x400+4+4 -background '#111' "$dir/grid4.png"
 exit "$fail"
