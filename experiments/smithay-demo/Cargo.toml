@@ -1,0 +1,18 @@
+# Proof-of-concept Kit compositor on Smithay (winit backend, runs nested in another compositor).
+# Pinned: smithay git rev 8a27023 (the rev niri 26.04 uses). Everything else is smithay's own stack.
+[package]
+name = "smithay-demo"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+tracing-subscriber = { version = "0.3.16", features = ["env-filter"] }
+
+[dependencies.smithay]
+git = "https://github.com/Smithay/smithay"
+rev = "8a27023"
+default-features = false
+features = ["backend_winit", "wayland_frontend", "desktop", "renderer_gl"]
+
+[workspace]
