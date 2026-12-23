@@ -834,6 +834,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     unsafe { std::env::set_var("WAYLAND_DISPLAY", &socket) };
     eprintln!("smithay-demo: listening on {}", socket.to_string_lossy());
+    // scripts/try hands us the shell to start now that the socket is live. Spawn, don't wait: it
+    // must run beside the event loop, and it dies with the socket when the compositor stops.
+    if let Some(shell) = std::env::var_os("SMITHAY_DEMO_SHELL") {
+        if let Err(err) = Command::new(shell).spawn() {
+            eprintln!("smithay-demo: failed to start shell: {err}");
+        }
+    }
     event_loop.run(None, &mut state, |_| {})?;
     Ok(())
 }
