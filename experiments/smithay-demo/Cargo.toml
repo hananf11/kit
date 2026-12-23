@@ -7,6 +7,8 @@ edition = "2024"
 publish = false
 
 [dependencies]
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 tracing-subscriber = { version = "0.3.16", features = ["env-filter"] }
 
 [dependencies.smithay]

@@ -15,10 +15,11 @@ use smithay::{
                 surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree},
             },
             gles::GlesRenderer,
-            ImportAll, ImportMem,
+            ExportMem, ImportAll, ImportMem,
             utils::on_commit_buffer_handler,
         },
         winit::{self, WinitEvent},
+        allocator::Fourcc,
     },
     delegate_dispatch2,
     desktop::{
@@ -49,6 +50,14 @@ use smithay::{
     wayland::{
         buffer::BufferHandler,
         compositor::{CompositorClientState, CompositorHandler, CompositorState, get_parent, is_sync_subsurface, with_states},
+        image_capture_source::{
+            ImageCaptureSource, ImageCaptureSourceHandler, ImageCaptureSourceState,
+            OutputCaptureSourceHandler, OutputCaptureSourceState,
+        },
+        image_copy_capture::{
+            BufferConstraints, CaptureFailureReason, Frame, ImageCopyCaptureHandler, ImageCopyCaptureState, Session,
+            SessionRef,
+        },
         foreign_toplevel_list::{ForeignToplevelHandle, ForeignToplevelListHandler, ForeignToplevelListState},
         output::OutputHandler,
         selection::{
@@ -125,6 +134,11 @@ struct Demo {
     foreign: ForeignToplevelListState,
     lock_state: SessionLockManagerState,
     seat: Seat<Demo>,
+    _capture_source: ImageCaptureSourceState,
+    _output_source: OutputCaptureSourceState,
+    copy_state: ImageCopyCaptureState,
+    sessions: Vec<Session>,
+    captures: Vec<Frame>,
 }
 
 impl Demo {
@@ -147,7 +161,9 @@ impl Demo {
                 Place::Left => (z.loc.x, z.loc.y, z.size.w / 2, z.size.h),
                 Place::Right => (z.loc.x + z.size.w / 2, z.loc.y, z.size.w - z.size.w / 2, z.size.h),
             };
+            let moved = w.frame != Rectangle::new((fx, fy).into(), (fw, fh).into());
             w.frame = Rectangle::new((fx, fy).into(), (fw, fh).into());
+            if moved { eprintln!("smithay-demo: window at {fx},{fy} size {fw}x{fh}"); }
             let size = (fw - 2 * BORDER, fh - TITLE - BORDER);
             let top_level = w.window.toplevel().unwrap();
             top_level.with_pending_state(|s| {
@@ -218,9 +234,11 @@ impl Demo {
                 let inner = cover(fx, fy, BORDER as f32);
                 let mut c = [0.0f32; 3];
                 for k in 0..3 { c[k] = border[k] * (outer - inner) + fill[k] * inner; }
-                // A muted dot as the close-button placeholder (no font rendering in the demo).
-                let dd = ((fx - (width - 20) as f32).powi(2) + (fy - TITLE as f32 / 2.0).powi(2)).sqrt();
-                let dm = (5.5 - dd).clamp(0.0, 1.0);
+                // Three muted dots as the window-control placeholder (no font rendering in the demo).
+                let dd = (0..3)
+                    .map(|n| ((fx - (width - 20 - 16 * n) as f32).powi(2) + (fy - TITLE as f32 / 2.0).powi(2)).sqrt())
+                    .fold(f32::MAX, f32::min);
+                let dm = (4.5 - dd).clamp(0.0, 1.0);
                 for k in 0..3 { c[k] = c[k] * (1.0 - dm * inner) + dot[k] * dm * inner; }
                 let a = outer;
                 let o = ((y * width + x) * 4) as usize;
@@ -477,6 +495,27 @@ impl WaylandDndGrabHandler for Demo {
     }
 }
 impl OutputHandler for Demo {}
+impl ImageCaptureSourceHandler for Demo {}
+impl OutputCaptureSourceHandler for Demo {
+    fn output_capture_source_state(&mut self) -> &mut OutputCaptureSourceState { &mut self._output_source }
+    fn output_source_created(&mut self, source: ImageCaptureSource, output: &Output) {
+        source.user_data().insert_if_missing(|| output.downgrade());
+    }
+}
+impl ImageCopyCaptureHandler for Demo {
+    fn image_copy_capture_state(&mut self) -> &mut ImageCopyCaptureState { &mut self.copy_state }
+    fn capture_constraints(&mut self, _: &ImageCaptureSource) -> Option<BufferConstraints> {
+        use smithay::reexports::wayland_server::protocol::wl_shm::Format;
+        let size = self.output.current_mode()?.size;
+        Some(BufferConstraints {
+            size: (size.w, size.h).into(),
+            shm: vec![Format::Argb8888, Format::Xrgb8888],
+        })
+    }
+    fn new_session(&mut self, session: Session) { self.sessions.push(session); }
+    // Frames are filled from the next redraw, while the framebuffer is bound.
+    fn frame(&mut self, _: &SessionRef, frame: Frame) { self.captures.push(frame); }
+}
 impl smithay::wayland::pointer_constraints::PointerConstraintsHandler for Demo {}
 delegate_dispatch2!(Demo);
 
@@ -522,6 +561,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         foreign: ForeignToplevelListState::new::<Demo>(&dh),
         lock_state: SessionLockManagerState::new::<Demo, _>(&dh, |_| true),
         seat,
+        _capture_source: ImageCaptureSourceState::new(),
+        _output_source: OutputCaptureSourceState::new::<Demo>(&dh),
+        copy_state: ImageCopyCaptureState::new::<Demo>(&dh),
+        sessions: vec![],
+        captures: vec![],
     };
     let _ = (&state.deco_state, &state.socket, PopupKind::Xdg as fn(_) -> _);
 
@@ -553,6 +597,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 tracker.render_output(renderer, &mut fb, age, &els, col(BACKGROUND)).unwrap();
             }
             backend.submit(Some(&[Rectangle::from_size(size)])).unwrap();
+            if !s.captures.is_empty() {
+                // Re-render the scene into the bound back buffer (no swap) and read it back, so
+                // the read-back never interferes with the presented frame.
+                let (renderer, mut fb) = backend.bind().unwrap();
+                let els = s.elements(renderer);
+                let mut full = OutputDamageTracker::from_output(&s.output);
+                full.render_output(renderer, &mut fb, 0, &els, col(BACKGROUND)).unwrap();
+                for frame in std::mem::take(&mut s.captures) {
+                    let region = Rectangle::<i32, smithay::utils::Buffer>::from_size((size.w, size.h).into());
+                    let mapping = renderer.copy_framebuffer(&fb, region, Fourcc::Argb8888).ok();
+                    let flipped = mapping.as_ref().is_some_and(|m| smithay::backend::renderer::TextureMapping::flipped(m));
+                    let data = mapping.as_ref().and_then(|m| renderer.map_texture(m).ok());
+                    let done = data.is_some_and(|d| {
+                        smithay::wayland::shm::with_buffer_contents_mut(&frame.buffer(), |ptr, len, bd| {
+                            let (w, h) = (bd.width.min(size.w), bd.height.min(size.h));
+                            for y in 0..h {
+                                let sy = if flipped { size.h - 1 - y } else { y };
+                                let (src, dst) = ((sy * size.w * 4) as usize, (bd.offset + y * bd.stride) as usize);
+                                let n = (w * 4) as usize;
+                                if dst + n > len || src + n > d.len() { return false; }
+                                unsafe { std::ptr::copy_nonoverlapping(d.as_ptr().add(src), ptr.add(dst), n) };
+                            }
+                            true
+                        }).unwrap_or(false)
+                    });
+                    if done {
+                        eprintln!("smithay-demo: screencopy frame done");
+                        frame.success(Transform::Normal, None, s.start.elapsed());
+                    } else {
+                        frame.fail(CaptureFailureReason::BufferConstraints);
+                    }
+                }
+            }
             s.send_frames();
             let _ = s.dh.flush_clients();
             backend.window().request_redraw();

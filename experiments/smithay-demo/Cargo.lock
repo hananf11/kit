@@ -1218,6 +1218,8 @@ version = "0.1.0"
 dependencies = [
  "smithay",
  "tracing-subscriber",
+ "wayland-client",
+ "wayland-protocols",
 ]
 
 [[package]]

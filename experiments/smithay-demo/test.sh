@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # smithay-demo nested (winit backend) in an invisible Wayfire, with real key codes via stipc.
+# Same 10 checks as experiments/river-wm/test.sh; screenshots come from grim on the inner socket
+# (zwlr/ext screencopy is served by the compositor itself via ext_image_copy_capture_v1).
 set -euo pipefail
 dir=/tmp/kitdeps/demo-smithay
 here=$(cd "$(dirname "$0")" && pwd)
@@ -32,53 +34,56 @@ trap cleanup EXIT
 for _ in $(seq 50); do [ -S "$dir/run/wayland-0" ] || [ -S "$dir/run/wayland-1" ] && break; sleep 0.2; done
 sleep 1
 outer_sock=$(cd "$dir/run" && ls -d wayland-? | head -1)
-cargo build -q --manifest-path "$here/Cargo.toml"
+cargo build -q --manifest-path "$here/Cargo.toml" --bins
+bin=$here/target/debug
 "${clean[@]}" "WAYLAND_DISPLAY=$outer_sock" WINIT_UNIX_BACKEND=wayland RUST_LOG=info \
-  dbus-run-session "$here/target/debug/smithay-demo" >"$dir/compositor.log" 2>&1 &
+  dbus-run-session "$bin/smithay-demo" >"$dir/compositor.log" 2>&1 &
 comp=$!
 sleep 4
 inner=$(sed -n 's/.*listening on //p' "$dir/compositor.log" | head -1)
 echo "outer=$outer_sock inner=$inner"
 ienv=("${clean[@]}" "WAYLAND_DISPLAY=$inner")
 press() { python3 /tmp/kitdeps/wf/keys.py "$dir/run/test.sock" "$@" && sleep 3; }
-# The compositor has no screencopy, so screenshot the outer Wayfire, which shows its window.
-ishot() { "${clean[@]}" "WAYLAND_DISPLAY=$outer_sock" grim "$dir/$1.png" 2>>"$dir/grim.log"; }
-ishot 1-start
+ishot() { "${ienv[@]}" grim "$dir/in-$1.png" >>"$dir/grim.log" 2>&1 || echo "inner grim failed: $1" >>"$dir/grim.log"; }
+list() { "${ienv[@]}" "$bin/toplevels" 1 >"$dir/toplevels-$1.log" 2>&1 || true; }
 "${ienv[@]}" QT_QUICK_BACKEND=software quickshell -p "$here/bar.qml" >"$dir/bar.log" 2>&1 &
-sleep 5
-ishot 2-bar
+sleep 6
+ishot 1-start; list start
 press KEY_LEFTALT KEY_ENTER
 sleep 4
-ishot 3-kitty
+ishot 2-kitty; list kitty
 press KEY_LEFTALT KEY_LEFT
-ishot 4-left
+ishot 3-left
 press KEY_LEFTALT KEY_RIGHT
-ishot 5-right
+ishot 4-right
 "${ienv[@]}" LD_LIBRARY_PATH=$root/usr/lib64 "$root/usr/bin/wayland-info" >"$dir/wayland-info.log" 2>&1 || true
 press KEY_LEFTALT KEY_Q
-sleep 4
-ishot 6-closed
-"${ienv[@]}" swaylock -c 000000 -f >"$dir/swaylock.log" 2>&1 || true
-sleep 3
-ishot 7-locked
-pkill -x swaylock || true
-# --- verification (logs + pixel counts) ---
+sleep 2
+ishot 5-closed; list closed
+# --- verification (logs + pixel counts, no image reading) ---
 fail=0
 check() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; fail=1; fi; }
-count() { magick "$dir/$1.png" -format %c histogram:info:- | grep -i "#$2 " | awk -F: '{s+=$1} END{print s+0}'; }
-check "background dusk at start" "[ $(count 1-start 221F2B) -gt 500000 ]"
-check "bar colour present" "[ $(count 2-bar 35303F) -gt 20000 ]"
-check "kitty opened" "grep -q 'action spawn' '$dir/compositor.log'"
-check "accent border" "[ $(count 3-kitty F6B76B) -gt 500 ]"
-check "title bar colour" "[ $(count 3-kitty 35303F) -gt 5000 ]"
-check "snap left" "grep -q 'snap-left' '$dir/compositor.log'"
-check "snap right" "grep -q 'snap-right' '$dir/compositor.log'"
-check "close" "grep -q 'action close' '$dir/compositor.log'"
-check "layer-shell global" "grep -q zwlr_layer_shell_v1 '$dir/wayland-info.log'"
-check "foreign-toplevel-list global" "grep -q ext_foreign_toplevel_list_v1 '$dir/wayland-info.log'"
-check "session-lock global" "grep -q ext_session_lock_manager_v1 '$dir/wayland-info.log'"
-check "alt+q closed kitty (surface destroyed)" "grep -q 'toplevel destroyed' '$dir/compositor.log'"
-check "swaylock locked" "grep -q 'session locked' '$dir/compositor.log'"
-for f in 1-start 2-bar 3-kitty 4-left 5-right 6-closed 7-locked; do echo "$f: $(count $f 221F2B) bg, $(count $f 35303F) surface, $(count $f F6B76B) accent"; done
-magick montage "$dir"/[1-7]-*.png -tile 3x -geometry 640x400+4+4 -background '#111' "$dir/grid.png"
+count() { magick "$dir/in-$1.png" -format %c histogram:info:- | grep -i "#$2 " | awk -F: '{s+=$1} END{print s+0}'; }
+px() { magick "$dir/in-$1.png" -format "%[hex:p{$2,$3}]" info:; }
+log="$dir/compositor.log"
+check "1 window floats centred 288,170 704x496" "grep -q 'window at 288,170 size 704x496' '$log'"
+check "2 snap left 0,36 640x764" "grep -q 'window at 0,36 size 640x764' '$log'"
+check "3 snap right 640,36 640x764" "grep -q 'window at 640,36 size 640x764' '$log'"
+check "4 alt+enter spawned kitty (toplevel list)" "grep -q 'action spawn' '$log' && grep -q app_id=kitty '$dir/toplevels-kitty.log' && [ ! -s '$dir/toplevels-start.log' ]"
+check "5 alt+q closed it" "grep -q 'action close' '$log' && ! grep -q app_id=kitty '$dir/toplevels-closed.log'"
+# Window 2-kitty is centred at 288,170: title bar 28px, border accent, rounded outer corner.
+check "6a title bar surface colour" "[ $(count 2-kitty 35303F) -gt 5000 ]"
+check "6b focused accent border" "[ $(count 2-kitty F6B76B) -gt 500 ]"
+check "6c rounded corner (corner px is background)" "[ $(px 2-kitty 288 170) = 221F2B ] && [ $(px 2-kitty 300 171) = F6B76B ]"
+check "6d three dots (muted, in title bar row)" "[ $(magick "$dir/in-2-kitty.png" -crop 704x28+288+170 -format %c histogram:info:- | grep -ci '#B8AEC2') -ge 1 ] && [ $(magick "$dir/in-2-kitty.png" -crop 704x28+288+170 -fill black +opaque '#B8AEC2' -format %c histogram:info:- | grep -i 'B8AEC2' | awk -F: '{print $1+0}') -gt 60 ]"
+check "7 quickshell bar multi-colour in top 36 rows" "[ $(magick "$dir/in-1-start.png" -crop 1280x36+0+0 -format %c histogram:info:- | wc -l) -gt 2 ]"
+check "8 toplevels client logs app_id=kitty + title" "grep -Eq 'app_id=kitty title=.' '$dir/toplevels-kitty.log'"
+check "9 kitty confirm_os_window_close 0" "grep -qx 'confirm_os_window_close 0' '$dir/home/.config/kitty/kitty.conf'"
+check "10 layer-shell bound (global + bar rendered)" "grep -q zwlr_layer_shell_v1 '$dir/wayland-info.log' && [ $(count 1-start 35303F) -gt 20000 ]"
+check "grim screenshot shows dusk background" "[ $(count 1-start 221F2B) -gt 300000 ]"
+echo "title=$(count 2-kitty 35303F) accent=$(count 2-kitty F6B76B) bg=$(count 1-start 221F2B)"
+cd "$dir"
+magick montage -label '1 start' in-1-start.png -label '2 kitty' in-2-kitty.png -label '3 snap left' in-3-left.png \
+  -label '4 snap right' in-4-right.png -label '5 closed' in-5-closed.png -fill white -pointsize 18 \
+  -tile 3x -geometry 640x400+4+4 -background '#111' "$dir/grid2.png"
 exit "$fail"
