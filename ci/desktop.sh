@@ -3,19 +3,24 @@
 #   podman run --rm -v "$PWD:/src:ro" fedora:45 bash -c \
 #     'dnf install -y -q git && git -c safe.directory=/src clone -q /src /kit && /kit/ci/desktop.sh'
 # (that tests the last commit). It installs packages, so only run it in a throwaway container.
+# `deps` only installs packages and `test` only builds and tests, so CI can restore its cache between.
 set -euo pipefail
+step=${1:-all}
 cd "$(dirname "$0")/.."
 [ -e /run/.containerenv ] || [ -e /.dockerenv ] || [ -n "${CI:-}" ] || {
   echo "ci/desktop.sh installs packages; run it in a container" >&2
   exit 2
 }
 
+if [ "$step" != test ]; then
 dnf install -y -q --setopt=install_weak_deps=False \
   git cargo rust gcc pkgconf-pkg-config \
   libinput-devel libseat-devel mesa-libgbm-devel libdrm-devel systemd-devel libxkbcommon-devel \
   wayfire quickshell kitty grim ImageMagick dbus-daemon procps-ng uv python3 \
   mesa-dri-drivers mesa-libEGL mesa-libGL libglvnd-egl libwayland-client libwayland-egl \
   google-noto-sans-fonts
+fi
+[ "$step" != deps ] || exit 0
 
 cargo build --locked -q
 cargo build --locked -q --manifest-path experiments/smithay-demo/Cargo.toml
