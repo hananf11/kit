@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Boots Kit on a virtual machine's own screen, to test driving real display and input hardware
+# without risking yours. Needs podman, qemu and /dev/kvm; no root. Nothing of yours is attached.
+#
+# Usage: scripts/try-vm              a window with the VM's screen
+#        KIT_VM_HEADLESS=1 ...       no window; drive it through the monitor socket
+#   KIT_VM_REBUILD=1 rebuilds the VM image. The monitor is at target/vm/monitor.sock.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+repo=$PWD
+out=$repo/target/vm
+kernel=/usr/lib/modules/$(uname -r)/vmlinuz
+
+cargo build --locked -q
+cargo build --locked -q --manifest-path experiments/smithay-demo/Cargo.toml
+mkdir -p "$out"
+
+podman image inspect kit-demo >/dev/null 2>&1 || podman build -t kit-demo -f Containerfile .
+if [ -n "${KIT_VM_REBUILD:-}" ] || ! podman image inspect kit-vm >/dev/null 2>&1; then
+  printf 'FROM kit-demo\nRUN dnf install -y --setopt=install_weak_deps=False seatd systemd-udev kmod util-linux && dnf clean all\n' |
+    podman build -t kit-vm -f - "$out"
+fi
+
+# The disk is rebuilt every time, so it always runs the current build.
+cat >"$out/init" <<EOF
+#!/bin/bash
+export PATH=/usr/bin:/usr/sbin HOME=/root USER=root LANG=C.UTF-8 XDG_RUNTIME_DIR=/run/user/0
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev 2>/dev/null
+mkdir -p /dev/pts /dev/shm
+mount -t devpts devpts /dev/pts
+mount -t tmpfs shm /dev/shm
+mount -t tmpfs run /run
+mount -t tmpfs tmp /tmp
+mkdir -p -m 700 \$XDG_RUNTIME_DIR
+modprobe -a virtio_gpu virtio_input evdev
+/usr/lib/systemd/systemd-udevd --daemon
+udevadm trigger --action=add && udevadm settle
+seatd >/run/seatd.log 2>&1 &
+sleep 1
+cd $repo
+export LIBSEAT_BACKEND=seatd KIT_TRY_SKIP_BUILD=1 QT_QUICK_BACKEND=software KIT_IDLE_LOCK_SECS=\${KIT_IDLE_LOCK_SECS:-300}
+scripts/try smithay >/dev/ttyS0 2>&1 &
+sleep 20
+echo ---- compositor log >/dev/ttyS0
+tail -f target/try/smithay/compositor.log >/dev/ttyS0
+EOF
+chmod +x "$out/init"
+
+container=$(podman create kit-vm)
+trap 'podman rm -f "$container" >/dev/null' EXIT
+# Inside the user namespace, so files keep their owners without root.
+podman unshare bash -euc '
+  out=$1 repo=$2 container=$3
+  rm -rf "$out/root"
+  mkdir -p "$out/root"
+  podman export "$container" | tar -x -C "$out/root"
+  mkdir -p "$out/root/usr/lib/modules" "$out/root$repo/target/debug" \
+    "$out/root$repo/experiments/smithay-demo/target/debug"
+  cp -a "/usr/lib/modules/$(uname -r)" "$out/root/usr/lib/modules/"
+  cp -a "$repo/scripts" "$repo/parts" "$repo/themes" "$out/root$repo/"
+  cp -a "$repo/target/debug/kit" "$out/root$repo/target/debug/"
+  cp -a "$repo"/experiments/*.sh "$out/root$repo/experiments/"
+  cp -a "$repo"/experiments/smithay-demo/*.sh "$out/root$repo/experiments/smithay-demo/"
+  cp -a "$repo/experiments/smithay-demo/target/debug/smithay-demo" \
+    "$out/root$repo/experiments/smithay-demo/target/debug/"
+  cp -a "$out/init" "$out/root/init"
+  rm -f "$out/disk.img"
+  mke2fs -q -t ext4 -d "$out/root" "$out/disk.img" 4G
+  rm -rf "$out/root"
+' sh "$out" "$repo" "$container"
+
+display=(-display gtk)
+[ -z "${KIT_VM_HEADLESS:-}" ] || display=(-display none)
+rm -f "$out/monitor.sock"
+exec qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 4G -nic none \
+  -kernel "$kernel" -append "root=/dev/vda rw init=/init console=ttyS0 quiet" \
+  -drive "file=$out/disk.img,format=raw,if=virtio" \
+  -vga none -device virtio-gpu-pci,xres=1280,yres=800 \
+  -device virtio-keyboard-pci -device virtio-mouse-pci \
+  -monitor "unix:$out/monitor.sock,server,nowait" -serial "file:$out/console.log" "${display[@]}"

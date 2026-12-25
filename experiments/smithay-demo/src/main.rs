@@ -1,6 +1,8 @@
 //! Proof-of-concept Kit compositor on Smithay (rev 8a27023), run nested via the winit backend.
 //! Floats windows centred, Alt+Left/Right snap, Alt+Enter kitty, Alt+Q close, compositor-drawn dusk
 //! title bars, wlr layer-shell, ext-foreign-toplevel-list and ext-session-lock.
+mod drm;
+
 use std::{ffi::OsString, process::{Child, Command}, sync::Arc, time::{Duration, Instant}};
 
 use smithay::{
@@ -52,6 +54,7 @@ use smithay::{
     utils::{Logical, Physical, Point, Rectangle, SERIAL_COUNTER, Scale, Serial, Transform},
     wayland::{
         buffer::BufferHandler,
+        dmabuf::{DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier},
         compositor::{CompositorClientState, CompositorHandler, CompositorState, get_parent, is_sync_subsurface, with_states},
         image_capture_source::{
             ImageCaptureSource, ImageCaptureSourceHandler, ImageCaptureSourceState,
@@ -145,7 +148,7 @@ fn zone_at(f: &Rectangle<i32, Logical>, p: Point<f64, Logical>) -> Zone {
 }
 
 #[derive(Clone, Copy)]
-enum Action { SnapLeft, SnapRight, Spawn, Close, Lock, Settings }
+enum Action { SnapLeft, SnapRight, Spawn, Close, Lock, Settings, Quit, Vt(i32) }
 
 struct Win {
     window: Window,
@@ -196,6 +199,8 @@ struct Demo {
     inhibitors: Vec<WlSurface>,
     locker: Option<Child>,
     locker_started: Instant,
+    drm: Option<drm::Drm>,
+    dmabuf: DmabufState,
 }
 
 impl Demo {
@@ -294,7 +299,7 @@ impl Demo {
     fn act(&mut self, a: Action) {
         eprintln!("smithay-demo: action {}", match a {
             Action::SnapLeft => "snap-left", Action::SnapRight => "snap-right",
-            Action::Spawn => "spawn", Action::Close => "close", Action::Lock => "lock", Action::Settings => "settings",
+            Action::Spawn => "spawn", Action::Close => "close", Action::Lock => "lock", Action::Settings => "settings", Action::Quit => "quit", Action::Vt(_) => "switch console",
         });
         match (a, self.windows.last_mut()) {
             (Action::Spawn, _) => {
@@ -304,6 +309,7 @@ impl Demo {
             (Action::SnapRight, Some(w)) => w.place = Place::Right,
             (Action::Close, Some(w)) => w.window.toplevel().unwrap().send_close(),
             (Action::Lock, _) => self.start_locker(),
+            (Action::Quit, _) => self.signal.stop(),
             (Action::Settings, _) => {
                 let command = std::env::var("SMITHAY_DEMO_SETTINGS").unwrap_or_else(|_| "kit open settings".into());
                 let words: Vec<&str> = command.split_whitespace().collect();
@@ -606,6 +612,12 @@ impl Demo {
         let kb = self.seat.get_keyboard().unwrap();
         let act = kb.input::<Action, _>(self, code, state, SERIAL_COUNTER.next_serial(), time, |_, mods, h| {
             if state != KeyState::Pressed || !mods.alt { return FilterResult::Forward; }
+            // Ctrl+Alt+F1..F12: always available, so there is a way out to a text console.
+            let sym = h.modified_sym().raw();
+            if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
+                return FilterResult::Intercept(Action::Vt((sym - keysyms::KEY_XF86Switch_VT_1) as i32 + 1));
+            }
+            if mods.ctrl && sym == keysyms::KEY_BackSpace { return FilterResult::Intercept(Action::Quit); }
             match h.modified_sym().raw() {
                 keysyms::KEY_Left => FilterResult::Intercept(Action::SnapLeft),
                 keysyms::KEY_Right => FilterResult::Intercept(Action::SnapRight),
@@ -616,7 +628,14 @@ impl Demo {
                 _ => FilterResult::Forward,
             }
         });
-        if let (Some(a), false) = (act, self.locked) { self.act(a); }
+        match act {
+            // A text console asks for its own login, so switching is safe while locked.
+            Some(Action::Vt(vt)) => {
+                if let Some(d) = &mut self.drm { d.switch_vt(vt); }
+            }
+            Some(a) if !self.locked => self.act(a),
+            _ => {}
+        }
     }
 
     fn title_of(surface: &ToplevelSurface) -> (String, String) {
@@ -808,6 +827,19 @@ impl IdleInhibitHandler for Demo {
     }
 }
 
+impl DmabufHandler for Demo {
+    fn dmabuf_state(&mut self) -> &mut DmabufState { &mut self.dmabuf }
+    fn dmabuf_imported(&mut self, _: &DmabufGlobal, buffer: smithay::backend::allocator::dmabuf::Dmabuf, notifier: ImportNotifier) {
+        let imported = self.drm.as_mut()
+            .is_some_and(|d| smithay::backend::renderer::ImportDma::import_dmabuf(&mut d.renderer, &buffer, None).is_ok());
+        if imported {
+            let _ = notifier.successful::<Demo>();
+        } else {
+            notifier.failed();
+        }
+    }
+}
+
 impl SeatHandler for Demo {
     type KeyboardFocus = WlSurface;
     type PointerFocus = WlSurface;
@@ -849,6 +881,7 @@ impl ImageCopyCaptureHandler for Demo {
         use smithay::reexports::wayland_server::protocol::wl_shm::Format;
         let size = self.output.current_mode()?.size;
         Some(BufferConstraints {
+            dma: None,
             size: (size.w, size.h).into(),
             shm: vec![Format::Argb8888, Format::Xrgb8888],
         })
@@ -871,18 +904,14 @@ impl ClientData for ClientState {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt().with_env_filter(tracing_subscriber::EnvFilter::from_default_env()).init();
-    let mut event_loop: EventLoop<Demo> = EventLoop::try_new()?;
+    let mut event_loop: EventLoop<'static, Demo> = EventLoop::try_new()?;
     let display: Display<Demo> = Display::new()?;
     let dh = display.handle();
 
-    let (mut backend, winit_source) = winit::init::<GlesRenderer>()?;
-    let mode = OutMode { size: backend.window_size(), refresh: 60_000 };
     let output = Output::new("winit".into(), PhysicalProperties {
         size: (0, 0).into(), subpixel: Subpixel::Unknown, make: "Kit".into(), model: "demo".into(), serial_number: "0".into(),
     });
     output.create_global::<Demo>(&dh);
-    output.change_current_state(Some(mode), Some(Transform::Flipped180), None, Some((0, 0).into()));
-    output.set_preferred(mode);
 
     let mut seat_state = SeatState::new();
     let mut seat = seat_state.new_wl_seat(&dh, "kit-demo");
@@ -933,6 +962,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         inhibitors: vec![],
         locker: None,
         locker_started: Instant::now(),
+        drm: None,
+        dmabuf: DmabufState::new(),
     };
     let _ = (&state.deco_state, &state.socket, PopupKind::Xdg as fn(_) -> _);
 
@@ -951,73 +982,82 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Ok(PostAction::Continue)
     })?;
 
-    let mut tracker = OutputDamageTracker::from_output(&output);
-    handle.insert_source(winit_source, move |event, _, s| match event {
-        WinitEvent::Resized { size, .. } => {
-            s.output.change_current_state(Some(OutMode { size, refresh: 60_000 }), None, None, None);
-            s.layout();
-        }
-        WinitEvent::Input(InputEvent::PointerMotionAbsolute { event }) => {
-            let sz = s.output.current_mode().unwrap().size;
-            s.pointer_motion((event.x_transformed(sz.w), event.y_transformed(sz.h)).into(), Event::time(&event));
-        }
-        WinitEvent::Input(InputEvent::PointerButton { event }) => {
-            s.pointer_button(event.button_code(), event.state(), Event::time(&event));
-        }
-        WinitEvent::Input(InputEvent::Keyboard { event }) => {
-            s.key(event.key_code(), event.state(), Event::time(&event));
-        }
-        WinitEvent::Redraw => {
-            let size = backend.window_size();
-            {
-                let (renderer, mut fb) = backend.bind().unwrap();
-                let els = s.elements(renderer);
-                // Age 0 repaints everything. Reusing old buffers can leave a frame with nothing to
-                // draw, and swapping it killed the compositor on lock under software EGL.
-                tracker.render_output(renderer, &mut fb, 0, &els, col(BACKGROUND)).unwrap();
+    // With no desktop to open a window on, drive the screen directly.
+    if std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("DISPLAY").is_none() {
+        drm::start(&mut event_loop, &mut state)?;
+    } else {
+        let (mut backend, winit_source) = winit::init::<GlesRenderer>()?;
+        let mode = OutMode { size: backend.window_size(), refresh: 60_000 };
+        output.change_current_state(Some(mode), Some(Transform::Flipped180), None, Some((0, 0).into()));
+        output.set_preferred(mode);
+        let mut tracker = OutputDamageTracker::from_output(&output);
+        handle.insert_source(winit_source, move |event, _, s| match event {
+            WinitEvent::Resized { size, .. } => {
+                s.output.change_current_state(Some(OutMode { size, refresh: 60_000 }), None, None, None);
+                s.layout();
             }
-            backend.submit(Some(&[Rectangle::from_size(size)])).unwrap();
-            if !s.captures.is_empty() {
-                // Re-render the scene into the bound back buffer (no swap) and read it back, so
-                // the read-back never interferes with the presented frame.
-                let (renderer, mut fb) = backend.bind().unwrap();
-                let els = s.elements(renderer);
-                let mut full = OutputDamageTracker::from_output(&s.output);
-                full.render_output(renderer, &mut fb, 0, &els, col(BACKGROUND)).unwrap();
-                for frame in std::mem::take(&mut s.captures) {
-                    let region = Rectangle::<i32, smithay::utils::Buffer>::from_size((size.w, size.h).into());
-                    let mapping = renderer.copy_framebuffer(&fb, region, Fourcc::Argb8888).ok();
-                    let flipped = mapping.as_ref().is_some_and(|m| smithay::backend::renderer::TextureMapping::flipped(m));
-                    let data = mapping.as_ref().and_then(|m| renderer.map_texture(m).ok());
-                    let done = data.is_some_and(|d| {
-                        smithay::wayland::shm::with_buffer_contents_mut(&frame.buffer(), |ptr, len, bd| {
-                            let (w, h) = (bd.width.min(size.w), bd.height.min(size.h));
-                            for y in 0..h {
-                                let sy = if flipped { size.h - 1 - y } else { y };
-                                let (src, dst) = ((sy * size.w * 4) as usize, (bd.offset + y * bd.stride) as usize);
-                                let n = (w * 4) as usize;
-                                if dst + n > len || src + n > d.len() { return false; }
-                                unsafe { std::ptr::copy_nonoverlapping(d.as_ptr().add(src), ptr.add(dst), n) };
-                            }
-                            true
-                        }).unwrap_or(false)
-                    });
-                    if done {
-                        eprintln!("smithay-demo: screencopy frame done");
-                        frame.success(Transform::Normal, None, s.start.elapsed());
-                    } else {
-                        frame.fail(CaptureFailureReason::BufferConstraints);
+            WinitEvent::Input(InputEvent::PointerMotionAbsolute { event }) => {
+                let sz = s.output.current_mode().unwrap().size;
+                s.pointer_motion((event.x_transformed(sz.w), event.y_transformed(sz.h)).into(), Event::time(&event));
+            }
+            WinitEvent::Input(InputEvent::PointerButton { event }) => {
+                s.pointer_button(event.button_code(), event.state(), Event::time(&event));
+            }
+            WinitEvent::Input(InputEvent::Keyboard { event }) => {
+                s.key(event.key_code(), event.state(), Event::time(&event));
+            }
+            WinitEvent::Redraw => {
+                let size = backend.window_size();
+                {
+                    let (renderer, mut fb) = backend.bind().unwrap();
+                    let els = s.elements(renderer);
+                    // Age 0 repaints everything. Reusing old buffers can leave a frame with nothing to
+                    // draw, and swapping it killed the compositor on lock under software EGL.
+                    tracker.render_output(renderer, &mut fb, 0, &els, col(BACKGROUND)).unwrap();
+                }
+                backend.submit(Some(&[Rectangle::from_size(size)])).unwrap();
+                if !s.captures.is_empty() {
+                    // Re-render the scene into the bound back buffer (no swap) and read it back, so
+                    // the read-back never interferes with the presented frame.
+                    let (renderer, mut fb) = backend.bind().unwrap();
+                    let els = s.elements(renderer);
+                    let mut full = OutputDamageTracker::from_output(&s.output);
+                    full.render_output(renderer, &mut fb, 0, &els, col(BACKGROUND)).unwrap();
+                    for frame in std::mem::take(&mut s.captures) {
+                        let region = Rectangle::<i32, smithay::utils::Buffer>::from_size((size.w, size.h).into());
+                        let mapping = renderer.copy_framebuffer(&fb, region, Fourcc::Argb8888).ok();
+                        let flipped = mapping.as_ref().is_some_and(|m| smithay::backend::renderer::TextureMapping::flipped(m));
+                        let data = mapping.as_ref().and_then(|m| renderer.map_texture(m).ok());
+                        let done = data.is_some_and(|d| {
+                            smithay::wayland::shm::with_buffer_contents_mut(&frame.buffer(), |ptr, len, bd| {
+                                let (w, h) = (bd.width.min(size.w), bd.height.min(size.h));
+                                for y in 0..h {
+                                    let sy = if flipped { size.h - 1 - y } else { y };
+                                    let (src, dst) = ((sy * size.w * 4) as usize, (bd.offset + y * bd.stride) as usize);
+                                    let n = (w * 4) as usize;
+                                    if dst + n > len || src + n > d.len() { return false; }
+                                    unsafe { std::ptr::copy_nonoverlapping(d.as_ptr().add(src), ptr.add(dst), n) };
+                                }
+                                true
+                            }).unwrap_or(false)
+                        });
+                        if done {
+                            eprintln!("smithay-demo: screencopy frame done");
+                            frame.success(Transform::Normal, None, s.start.elapsed());
+                        } else {
+                            frame.fail(CaptureFailureReason::BufferConstraints);
+                        }
                     }
                 }
+                s.popups.cleanup();
+                s.send_frames();
+                let _ = s.dh.flush_clients();
+                backend.window().request_redraw();
             }
-            s.popups.cleanup();
-            s.send_frames();
-            let _ = s.dh.flush_clients();
-            backend.window().request_redraw();
-        }
-        WinitEvent::CloseRequested => s.signal.stop(),
-        _ => {}
-    })?;
+            WinitEvent::CloseRequested => s.signal.stop(),
+            _ => {}
+        })?;
+    }
 
     unsafe { std::env::set_var("WAYLAND_DISPLAY", &socket) };
     eprintln!("smithay-demo: listening on {}", socket.to_string_lossy());

@@ -63,6 +63,8 @@ scripts/try niri      # niri with floating windows
 
 `scripts/try-podman <name>` runs the same demo inside a `fedora:45` container — rootless podman by default (`PODMAN=docker` for docker). It builds on the host and runs the prebuilt binary, sharing only the Wayland socket, so it is a reproducible way to try Kit and the basis for CI. Alt+L locks and the password is `password`, as in every run of this demo. It also locks after five minutes without input, unless an app asks to stay awake (`KIT_IDLE_LOCK_SECS` changes the time, 0 turns it off). The fingerprint reader is not available in the container, and rendering is software by default (set `KIT_DEMO_GPU=1` to pass the GPU through).
 
+`scripts/try-vm` boots the Smithay compositor on a virtual machine's own screen, driving the display and keyboard directly (needs podman and qemu, no root). It is how the real-screen backend is tested; it has not been run on real hardware.
+
 An experiment is one file in `experiments/` with a compositor command and its config. To vary one, source it in a new file and override `config` or `compositor`. Neither compositor is fully supported yet.
 
 ## Settings
