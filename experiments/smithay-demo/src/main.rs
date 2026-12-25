@@ -1,7 +1,7 @@
 //! Proof-of-concept Kit compositor on Smithay (rev 8a27023), run nested via the winit backend.
 //! Floats windows centred, Alt+Left/Right snap, Alt+Enter kitty, Alt+Q close, compositor-drawn dusk
 //! title bars, wlr layer-shell, ext-foreign-toplevel-list and ext-session-lock.
-use std::{ffi::OsString, process::Command, sync::Arc, time::Instant};
+use std::{ffi::OsString, process::{Child, Command}, sync::Arc, time::{Duration, Instant}};
 
 use smithay::{
     backend::{
@@ -37,7 +37,7 @@ use smithay::{
     },
     output::{Mode as OutMode, Output, PhysicalProperties, Subpixel},
     reexports::{
-        calloop::{EventLoop, Interest, LoopSignal, Mode, PostAction, generic::Generic},
+        calloop::{EventLoop, Interest, LoopSignal, Mode, PostAction, generic::Generic, timer::{TimeoutAction, Timer}},
         wayland_protocols::xdg::{
             decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as DecoMode,
             shell::server::xdg_toplevel,
@@ -61,6 +61,7 @@ use smithay::{
             BufferConstraints, CaptureFailureReason, Frame, ImageCopyCaptureHandler, ImageCopyCaptureState, Session,
             SessionRef,
         },
+        idle_inhibit::{IdleInhibitHandler, IdleInhibitManagerState},
         foreign_toplevel_list::{ForeignToplevelHandle, ForeignToplevelListHandler, ForeignToplevelListState},
         output::OutputHandler,
         selection::{
@@ -188,9 +189,56 @@ struct Demo {
     cursors: [MemoryRenderBuffer; 2],
     grab: Option<Grab>,
     log_ptr: bool,
+    /// Lock after this long without input; `None` turns auto-lock off.
+    idle_limit: Option<Duration>,
+    last_input: Instant,
+    /// Surfaces asking to stay awake, such as a playing video.
+    inhibitors: Vec<WlSurface>,
+    locker: Option<Child>,
+    locker_started: Instant,
 }
 
 impl Demo {
+    fn start_locker(&mut self) {
+        if self.locker.is_some() {
+            return;
+        }
+        // The lock command arrives as words in SMITHAY_DEMO_LOCK.
+        let words = std::env::var_os("SMITHAY_DEMO_LOCK")
+            .map(|c| c.to_string_lossy().split_whitespace().map(String::from).collect::<Vec<_>>())
+            .unwrap_or_else(|| vec!["swaylock".into(), "-c".into(), "221F2B".into()]);
+        self.locker_started = Instant::now();
+        match Command::new(&words[0]).args(&words[1..]).env_remove("DISPLAY").spawn() {
+            Ok(child) => self.locker = Some(child),
+            Err(err) => eprintln!("smithay-demo: failed to start the lock screen: {err}"),
+        }
+    }
+
+    /// Runs twice a second: auto-lock, and a new lock screen if one dies while locked.
+    fn tick(&mut self) {
+        if let Some(child) = &mut self.locker {
+            if !matches!(child.try_wait(), Ok(None)) {
+                self.locker = None;
+            }
+        }
+        self.inhibitors.retain(|s| s.is_alive());
+        if !self.inhibitors.is_empty() {
+            self.last_input = Instant::now();
+        }
+        if self.locked {
+            // The session stays locked and blank until a new lock screen takes over.
+            if self.locker.is_none() && self.locker_started.elapsed() > Duration::from_secs(2) {
+                eprintln!("smithay-demo: lock screen is gone, starting another");
+                self.lock_surfaces.clear();
+                self.start_locker();
+            }
+        } else if self.idle_limit.is_some_and(|limit| self.last_input.elapsed() >= limit) {
+            eprintln!("smithay-demo: idle, locking");
+            self.last_input = Instant::now();
+            self.start_locker();
+        }
+    }
+
     fn zone(&self) -> Rectangle<i32, Logical> {
         let mut map = layer_map_for_output(&self.output);
         map.arrange();
@@ -255,14 +303,7 @@ impl Demo {
             (Action::SnapLeft, Some(w)) => w.place = Place::Left,
             (Action::SnapRight, Some(w)) => w.place = Place::Right,
             (Action::Close, Some(w)) => w.window.toplevel().unwrap().send_close(),
-            (Action::Lock, _) => {
-                // The lock command arrives as words in SMITHAY_DEMO_LOCK, usually swaylock under
-                // bubblewrap with a demo PAM that accepts any password.
-                let words = std::env::var_os("SMITHAY_DEMO_LOCK")
-                    .map(|c| c.to_string_lossy().split_whitespace().map(String::from).collect::<Vec<_>>())
-                    .unwrap_or_else(|| vec!["swaylock".into(), "-f".into(), "-c".into(), "221F2B".into()]);
-                let _ = Command::new(&words[0]).args(&words[1..]).env_remove("DISPLAY").spawn();
-            }
+            (Action::Lock, _) => self.start_locker(),
             _ => {}
         }
         self.layout();
@@ -352,6 +393,7 @@ impl Demo {
     }
 
     fn pointer_motion(&mut self, p: Point<f64, Logical>, time: smithay::backend::input::InputTime) {
+        self.last_input = Instant::now();
         let size = self.output.current_mode().unwrap().size;
         let p: Point<f64, Logical> = (p.x.clamp(0.0, size.w as f64 - 1.0), p.y.clamp(0.0, size.h as f64 - 1.0)).into();
         self.pos = p;
@@ -386,6 +428,7 @@ impl Demo {
     }
 
     fn pointer_button(&mut self, button: u32, state: ButtonState, time: smithay::backend::input::InputTime) {
+        self.last_input = Instant::now();
         let p = self.pos;
         if state == ButtonState::Pressed && !self.locked { self.dismiss_popups_outside(p); }
         if state == ButtonState::Pressed && button == BTN_LEFT && !self.locked && self.grab.is_none()
@@ -552,6 +595,7 @@ impl Demo {
     }
 
     fn key(&mut self, code: smithay::input::keyboard::Keycode, state: KeyState, time: smithay::backend::input::InputTime) {
+        self.last_input = Instant::now();
         let kb = self.seat.get_keyboard().unwrap();
         let act = kb.input::<Action, _>(self, code, state, SERIAL_COUNTER.next_serial(), time, |_, mods, h| {
             if state != KeyState::Pressed || !mods.alt { return FilterResult::Forward; }
@@ -733,6 +777,7 @@ impl SessionLockHandler for Demo {
         eprintln!("smithay-demo: session unlocked");
         self.locked = false;
         self.lock_surfaces.clear();
+        self.last_input = Instant::now();
         self.focus_top();
     }
     fn new_surface(&mut self, surface: LockSurface, _: WlOutput) {
@@ -741,6 +786,17 @@ impl SessionLockHandler for Demo {
         surface.send_configure();
         self.lock_surfaces.push(surface);
         self.focus_top();
+    }
+}
+
+impl IdleInhibitHandler for Demo {
+    fn inhibit(&mut self, surface: WlSurface) {
+        eprintln!("smithay-demo: idle inhibited");
+        self.inhibitors.push(surface);
+    }
+    fn uninhibit(&mut self, surface: WlSurface) {
+        self.inhibitors.retain(|s| *s != surface);
+        self.last_input = Instant::now();
     }
 }
 
@@ -861,10 +917,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ],
         grab: None,
         log_ptr: std::env::var_os("SMITHAY_DEMO_LOG_POINTER").is_some(),
+        idle_limit: match std::env::var("KIT_IDLE_LOCK_SECS").ok().and_then(|v| v.parse().ok()) {
+            Some(0) => None,
+            secs => Some(Duration::from_secs(secs.unwrap_or(300))),
+        },
+        last_input: Instant::now(),
+        inhibitors: vec![],
+        locker: None,
+        locker_started: Instant::now(),
     };
     let _ = (&state.deco_state, &state.socket, PopupKind::Xdg as fn(_) -> _);
 
+    IdleInhibitManagerState::new::<Demo>(&dh);
     let handle = event_loop.handle();
+    handle.insert_source(Timer::immediate(), |_, _, s| {
+        s.tick();
+        TimeoutAction::ToDuration(Duration::from_millis(500))
+    })?;
     handle.insert_source(source, |stream, _, s| {
         s.dh.insert_client(stream, Arc::new(ClientState::default())).unwrap();
     })?;

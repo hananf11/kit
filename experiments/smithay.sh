@@ -4,6 +4,7 @@
 compositor=(env "SMITHAY_DEMO_SHELL=$start_shell" experiments/smithay-demo/target/debug/smithay-demo)
 
 echo "Alt+arrows snap, Alt+Enter terminal, Alt+Q close, Alt+L lock (the password is: password)."
+echo "Locks by itself after ${KIT_IDLE_LOCK_SECS:-300}s without input (KIT_IDLE_LOCK_SECS=0 turns that off)."
 
 config() {
   # KIT_TRY_SKIP_BUILD: reuse the host build (see scripts/try-podman).
@@ -15,5 +16,5 @@ config() {
   # The lock helper is named by path, not bare name: the compositor spawns it with env, which
   # resolves a bare name through PATH (where this folder is not) but a slashed path against its
   # working directory, which scripts/try sets to the repo root.
-  export SMITHAY_DEMO_LOCK="env KIT_LOCK_DATA=$trial/data KIT_LOCK_USER=$USER KIT_LOCK_AUTH=$PWD/experiments/smithay-demo/demo-auth.sh experiments/smithay-demo/lock-client.sh"
+  export SMITHAY_DEMO_LOCK="env KIT_LOCK_DATA=$trial/data KIT_LOCK_USER=${USER:-$(id -un)} KIT_LOCK_AUTH=$PWD/experiments/smithay-demo/demo-auth.sh experiments/smithay-demo/lock-client.sh"
 }

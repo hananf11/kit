@@ -61,6 +61,7 @@ args=(--rm --init --name "kit-demo-$$" --security-opt label=disable
   --env "USER=$user"
   --env LANG=C.UTF-8
   --env KIT_TRY_SKIP_BUILD=1
+  --env "KIT_IDLE_LOCK_SECS=${KIT_IDLE_LOCK_SECS:-300}"
   --env HOME=/tmp/kit-home)
 if [ "$engine" = docker ]; then
   args+=(--user "$uid:$gid")
