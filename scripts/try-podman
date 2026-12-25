@@ -52,7 +52,7 @@ chmod 700 "$rundir"
 # generation is an absolute symlink into target/ (created by `kit init` on the host); mounting
 # elsewhere would leave that symlink dangling and the shell would fail to load. Keeping the path
 # identical makes the symlink resolve inside the container too.
-args=(--rm --name "kit-demo-$$" --security-opt label=disable
+args=(--rm --init --name "kit-demo-$$" --security-opt label=disable
   --volume "$PWD:$PWD"
   --workdir "$PWD"
   --volume "$rundir:/run/user/$uid"
@@ -62,9 +62,17 @@ args=(--rm --name "kit-demo-$$" --security-opt label=disable
   --env "USER=$user"
   --env LANG=C.UTF-8
   --env KIT_TRY_SKIP_BUILD=1
+  --env KIT_IN_CONTAINER=1
   --env HOME=/tmp/kit-home)
 if [ "$engine" = docker ]; then
   args+=(--user "$uid:$gid")
+  # Unlike podman's keep-id, docker adds no passwd entry for that uid, and dbus refuses to start
+  # without one. Use the image's own file plus a line for this user.
+  passwd=${rundir%/run}/passwd
+  "$engine" run --rm "$image" cat /etc/passwd >"$passwd"
+  grep -q "^[^:]*:[^:]*:$uid:" "$passwd" ||
+    printf '%s:x:%s:%s::/tmp/kit-home:/bin/sh\n' "$user" "$uid" "$gid" >>"$passwd"
+  args+=(--volume "$passwd:/etc/passwd:ro")
 else
   args+=(--userns=keep-id)
 fi

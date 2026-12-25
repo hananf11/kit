@@ -3,7 +3,9 @@
 # dusk title bars; snapping, spawning and closing are on Alt+arrows/Enter/Q.
 compositor=(env "SMITHAY_DEMO_SHELL=$start_shell" experiments/smithay-demo/target/debug/smithay-demo)
 
-echo "Alt+arrows snap, Alt+Enter terminal, Alt+Q close, Alt+L lock (your real password unlocks)."
+lock_note="your real password unlocks"
+[ -z "${KIT_IN_CONTAINER:-}" ] || lock_note="cannot unlock in a container; close the window to quit"
+echo "Alt+arrows snap, Alt+Enter terminal, Alt+Q close, Alt+L lock ($lock_note)."
 
 config() {
   # KIT_TRY_SKIP_BUILD: reuse the host build (see scripts/try-podman).

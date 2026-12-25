@@ -22,7 +22,9 @@ mode = 1280x800
 EOT
 clean=(env -i "HOME=$dir/home" "XDG_RUNTIME_DIR=$dir/run" "LANG=en_NZ.UTF-8" "_WAYFIRE_SOCKET=$dir/run/test.sock"
   "PATH=$HOME/.local/bin:$HOME/.cargo/bin:/usr/bin:/bin" "CARGO_HOME=$HOME/.cargo" "RUSTUP_HOME=$HOME/.rustup")
-"${clean[@]}" WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 timeout 120 \
+# Build first, so compile time does not count against the compositor's time limit.
+"${clean[@]}" cargo build -q --manifest-path "$here/Cargo.toml" --bins
+"${clean[@]}" WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 timeout 400 \
   dbus-run-session wayfire -c "$dir/outer.ini" >"$dir/outer.log" 2>&1 &
 outer=$!
 # Also unmount and reap the FUSE helpers (gvfs, portal) that the private session bus starts.
@@ -37,7 +39,6 @@ trap cleanup EXIT
 for _ in $(seq 50); do [ -S "$dir/run/wayland-0" ] || [ -S "$dir/run/wayland-1" ] && break; sleep 0.2; done
 sleep 1
 outer_sock=$(cd "$dir/run" && ls -d wayland-? | head -1)
-cargo build -q --manifest-path "$here/Cargo.toml" --bins
 bin=$here/target/debug
 # Lock screen: Kit's lock part as its own Quickshell, checking the REAL PAM stack (/etc/pam.d/swaylock)
 # against a FAKE shadow where hekf's password is "password". The fake shadow is sandbox-only.
@@ -54,7 +55,7 @@ inner=$(sed -n 's/.*listening on //p' "$dir/compositor.log" | head -1)
 echo "outer=$outer_sock inner=$inner"
 ienv=("${clean[@]}" "WAYLAND_DISPLAY=$inner")
 press() { python3 /tmp/kitdeps/wf/keys.py "$dir/run/test.sock" "$@" && sleep 3; }
-ishot() { "${ienv[@]}" grim "$dir/in-$1.png" >>"$dir/grim.log" 2>&1 || echo "inner grim failed: $1" >>"$dir/grim.log"; }
+ishot() { "${ienv[@]}" timeout 20 grim "$dir/in-$1.png" >>"$dir/grim.log" 2>&1 || echo "inner grim failed: $1" >>"$dir/grim.log"; }
 list() { "${ienv[@]}" "$bin/toplevels" 1 >"$dir/toplevels-$1.log" 2>&1 || true; }
 # The real Kit shell: bar, calendar and wallpaper from target/try/smithay's data, as scripts/try sets up.
 trial=$dir/kit-trial
@@ -192,11 +193,8 @@ ishot 16-unlocked
 sleep 3
 ishot 17-unlocked
 check "L4 'password' unlocks: 'session unlocked' in log" "grep -q 'session unlocked' '$log'"
-# The bar text can lag a frame after unlock; poke the session and reshoot before failing.
-if ! magick "$dir/in-17-unlocked.png" -crop 1280x36+0+0 +repage -format %c histogram:info:- | grep -qi '#F2E9E1'; then
-  typ KEY_X; sleep 2; ishot 17-unlocked
-fi
-check "L4b screenshot back on desktop (bar text colour + no lock accent avatar)" "[ \$(magick '$dir/in-17-unlocked.png' -crop 1280x36+0+0 +repage -format %c histogram:info:- | grep -ci '#F2E9E1') -ge 1 ] && [ $(count 17-unlocked F6B76B) -lt 3000 ]"
+# Unlocking must bring back the desktop as it was before locking (the clock may have ticked).
+check "L4b screen after unlock matches the one before locking" "[ $(popdiff 12-resize-h 17-unlocked) -lt 5000 ]"
 # Fingerprint: only that fprintd-verify runs and reports; no match is expected (and not attempted) here.
 fprc=0; fp=$(timeout 10 env -i PATH=/usr/bin:/bin DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent fprintd-verify hekf 2>&1 </dev/null) || fprc=$?
 echo "fprintd-verify with a dead system bus (never touches the sensor): rc=$fprc: $(echo "$fp" | head -2)"

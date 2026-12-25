@@ -51,5 +51,9 @@ fi
 echo "log: $trial/compositor.log"
 # A private session bus, so apps open in this window instead of on the outer desktop.
 # Nested compositors can repeat "Broken pipe" thousands of times a second; keep it out of the log.
-dbus-run-session "${compositor[@]}" "$trial/compositor.conf" 2>&1 |
-  grep --line-buffered -av 'Broken pipe' >"$trial/compositor.log"
+if ! dbus-run-session "${compositor[@]}" "$trial/compositor.conf" 2>&1 |
+  grep --line-buffered -av 'Broken pipe' >"$trial/compositor.log"; then
+  echo "$name failed; end of the log:" >&2
+  tail -n 15 "$trial/compositor.log" >&2
+  exit 1
+fi

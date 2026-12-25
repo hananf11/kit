@@ -188,7 +188,6 @@ struct Demo {
     cursors: [MemoryRenderBuffer; 2],
     grab: Option<Grab>,
     log_ptr: bool,
-    force_redraw: bool,
 }
 
 impl Demo {
@@ -734,9 +733,6 @@ impl SessionLockHandler for Demo {
         eprintln!("smithay-demo: session unlocked");
         self.locked = false;
         self.lock_surfaces.clear();
-        // The damage tracker does not notice the lock surface leaving, so the next frame must
-        // repaint everything.
-        self.force_redraw = true;
         self.focus_top();
     }
     fn new_surface(&mut self, surface: LockSurface, _: WlOutput) {
@@ -797,9 +793,6 @@ impl ImageCopyCaptureHandler for Demo {
     // Frames are filled from the next redraw, while the framebuffer is bound.
     fn frame(&mut self, _: &SessionRef, frame: Frame) {
         self.captures.push(frame);
-        // A capture renders on the next frame; force it to repaint everything, since pending
-        // damage may be empty.
-        self.force_redraw = true;
     }
 }
 impl smithay::wayland::pointer_constraints::PointerConstraintsHandler for Demo {}
@@ -868,7 +861,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ],
         grab: None,
         log_ptr: std::env::var_os("SMITHAY_DEMO_LOG_POINTER").is_some(),
-        force_redraw: false,
     };
     let _ = (&state.deco_state, &state.socket, PopupKind::Xdg as fn(_) -> _);
 
@@ -900,16 +892,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         WinitEvent::Redraw => {
             let size = backend.window_size();
-            let age = if s.force_redraw {
-                s.force_redraw = false;
-                0
-            } else {
-                backend.buffer_age().unwrap_or(0)
-            };
             {
                 let (renderer, mut fb) = backend.bind().unwrap();
                 let els = s.elements(renderer);
-                tracker.render_output(renderer, &mut fb, age, &els, col(BACKGROUND)).unwrap();
+                // Age 0 repaints everything. Reusing old buffers can leave a frame with nothing to
+                // draw, and swapping it killed the compositor on lock under software EGL.
+                tracker.render_output(renderer, &mut fb, 0, &els, col(BACKGROUND)).unwrap();
             }
             backend.submit(Some(&[Rectangle::from_size(size)])).unwrap();
             if !s.captures.is_empty() {
