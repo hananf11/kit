@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# The end-to-end desktop tests on a clean Fedora, as CI runs them. To run the same thing locally:
+#   podman run --rm -v "$PWD:/src:ro" fedora:45 bash -c \
+#     'dnf install -y -q git && git -c safe.directory=/src clone -q /src /kit && /kit/ci/desktop.sh'
+# (that tests the last commit). It installs packages, so only run it in a throwaway container.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ -e /run/.containerenv ] || [ -e /.dockerenv ] || [ -n "${CI:-}" ] || {
+  echo "ci/desktop.sh installs packages; run it in a container" >&2
+  exit 2
+}
+
+dnf install -y -q --setopt=install_weak_deps=False \
+  git cargo rust gcc pkgconf-pkg-config \
+  libinput-devel libseat-devel mesa-libgbm-devel libdrm-devel systemd-devel libxkbcommon-devel \
+  wayfire quickshell kitty grim ImageMagick dbus-daemon procps-ng uv python3 \
+  mesa-dri-drivers mesa-libEGL mesa-libGL libglvnd-egl libwayland-client libwayland-egl \
+  google-noto-sans-fonts
+
+cargo build --locked -q
+cargo build --locked -q --manifest-path experiments/smithay-demo/Cargo.toml
+uv venv -q --allow-existing target/venv
+uv pip sync -q --python target/venv tests/e2e/requirements.txt
+# No graphics card here, so everything draws in software.
+export LIBGL_ALWAYS_SOFTWARE=1
+PYTHONDONTWRITEBYTECODE=1 target/venv/bin/pytest tests/e2e -p no:cacheprovider -v

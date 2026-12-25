@@ -55,6 +55,13 @@ class Desktop:
             # The real fingerprint reader must stay out of reach.
             "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/nonexistent",
         }
+        # Machines without a graphics card draw in software.
+        if "LIBGL_ALWAYS_SOFTWARE" in os.environ:
+            self.env |= {
+                "LIBGL_ALWAYS_SOFTWARE": "1",
+                "WLR_RENDERER_ALLOW_SOFTWARE": "1",
+                "WLR_RENDERER": "pixman",
+            }
         self.ipc = self.run_dir / "test.sock"
         self.inner = ""
 

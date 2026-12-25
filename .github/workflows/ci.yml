@@ -61,6 +61,21 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: ci/e2e.sh
 
+  desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Not yet proven on a machine without a graphics card, so it reports without blocking.
+    continue-on-error: true
+    container:
+      image: fedora:45
+      options: --privileged
+    steps:
+      - run: dnf install -y -q git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ci/desktop.sh
+
   mutants:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
