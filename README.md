@@ -61,7 +61,7 @@ scripts/try kwin      # KDE's window manager (also needs kwin)
 scripts/try niri      # niri with floating windows
 ```
 
-`scripts/try-podman <name>` runs the same demo inside a `fedora:45` container — rootless podman by default (`PODMAN=docker` for docker). It builds on the host and runs the prebuilt binary, sharing only the Wayland socket, so it is a reproducible way to try Kit and the basis for CI. Two limits: the lock screen needs real PAM, which a container does not have for your user, so Alt+L will not authenticate inside it; and rendering is software by default (set `KIT_DEMO_GPU=1` to pass the GPU through).
+`scripts/try-podman <name>` runs the same demo inside a `fedora:45` container — rootless podman by default (`PODMAN=docker` for docker). It builds on the host and runs the prebuilt binary, sharing only the Wayland socket, so it is a reproducible way to try Kit and the basis for CI. Alt+L locks and the password is `password`, as in every run of this demo. The fingerprint reader is not available in the container, and rendering is software by default (set `KIT_DEMO_GPU=1` to pass the GPU through).
 
 An experiment is one file in `experiments/` with a compositor command and its config. To vary one, source it in a new file and override `config` or `compositor`. Neither compositor is fully supported yet.
 

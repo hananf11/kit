@@ -43,8 +43,9 @@ Scope {
     }
     // idle | checking | wrong | error
     property string passwordState: "idle"
-    // idle | scanning | nomatch | unavailable
-    property string fingerprintState: "idle"
+    // off (not set up or not working) | scanning | nomatch
+    property string fingerprintState: "off"
+    property int fingerprintErrors: 0
     property int shakes: 0
 
     function submit(password) {
@@ -95,34 +96,50 @@ Scope {
         }
     }
 
+    // The reader listens for as long as the screen is locked, if the user has enrolled a finger.
+    Process {
+        command: ["fprintd-list", root.user]
+        running: root.settings.fingerprint !== false
+        stdout: StdioCollector {
+            id: enrolled
+        }
+        onExited: code => {
+            if (code === 0 && /#[0-9]+:/.test(enrolled.text))
+                finger.running = true;
+        }
+    }
     Process {
         id: finger
         command: ["fprintd-verify", root.user]
         stdout: StdioCollector {
             id: fingerOut
         }
-        stderr: StdioCollector {
-            id: fingerErr
-        }
+        onRunningChanged: if (running && root.fingerprintState !== "nomatch")
+            root.fingerprintState = "scanning"
         onExited: code => {
-            const out = fingerOut.text + fingerErr.text;
             console.log("KIT-LOCK fingerprint exit " + code);
-            if (out.indexOf("verify-match") >= 0 && code === 0) {
+            const out = fingerOut.text;
+            if (code === 0 && out.indexOf("verify-match") >= 0) {
                 root.unlock();
-            } else if (out.indexOf("verify-no-match") >= 0) {
+                return;
+            }
+            if (out.indexOf("verify-no-match") >= 0) {
                 root.fingerprintState = "nomatch";
+                root.fingerprintErrors = 0;
                 root.shakes++;
             } else {
-                root.fingerprintState = "unavailable";
+                // A time-out or a busy reader. Keep listening, less often while it keeps failing.
+                root.fingerprintErrors++;
             }
+            if (root.fingerprintErrors >= 3)
+                root.fingerprintState = "off";
+            rescan.restart();
         }
-        onRunningChanged: if (running)
-            root.fingerprintState = "scanning"
     }
-
-    function scan() {
-        if (!finger.running)
-            finger.running = true;
+    Timer {
+        id: rescan
+        interval: 1500 * Math.min(root.fingerprintErrors + 1, 10)
+        onTriggered: finger.running = true
     }
 
     SystemClock {
@@ -243,30 +260,20 @@ Scope {
                             Connections {
                                 target: root
                                 function onShakesChanged() {
-                                    input.text = "";
                                     shake.restart();
                                 }
                             }
 
-                            TextInput {
-                                id: input
-                                anchors.fill: parent
-                                anchors.leftMargin: 24
-                                anchors.rightMargin: 24
-                                verticalAlignment: TextInput.AlignVCenter
-                                horizontalAlignment: TextInput.AlignHCenter
-                                echoMode: TextInput.Password
-                                passwordCharacter: "\u2022"
+                            Text {
+                                anchors.centerIn: parent
                                 font.family: "Cantarell"
                                 font.pixelSize: Theme.fontSize * 2
                                 color: Theme.text
-                                readOnly: true
-                                text: root.typed
-                                enabled: root.passwordState !== "checking"
+                                text: "\u2022".repeat(Math.min(root.typed.length, 20))
                             }
                             Text {
                                 anchors.centerIn: parent
-                                visible: input.text.length === 0
+                                visible: root.typed.length === 0
                                 color: Theme.muted
                                 font.family: "Cantarell"
                                 font.pixelSize: Theme.fontSize * 1.5
@@ -282,33 +289,9 @@ Scope {
                             color: root.passwordState === "wrong" || root.passwordState === "error" || root.fingerprintState === "nomatch" ? Theme.danger : Theme.muted
                             text: root.passwordState === "wrong" ? "Sorry, that didn\u2019t work. Please try again."
                                 : root.passwordState === "error" ? "Could not check the password."
-                                : root.fingerprintState === "scanning" ? "Touch the fingerprint reader\u2026"
-                                : root.fingerprintState === "nomatch" ? "Fingerprint not recognised."
-                                : root.fingerprintState === "unavailable" ? "Fingerprint unavailable."
+                                : root.fingerprintState === "scanning" ? "Or touch the fingerprint reader"
+                                : root.fingerprintState === "nomatch" ? "Fingerprint not recognised. Try again."
                                 : ""
-                        }
-
-                        Rectangle {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            visible: root.settings.fingerprint !== false
-                            width: fpLabel.implicitWidth + 40
-                            height: 40
-                            radius: 20
-                            color: fpMouse.containsMouse ? Theme.surface : Qt.alpha(Theme.surface, 0.6)
-                            Text {
-                                id: fpLabel
-                                anchors.centerIn: parent
-                                color: Theme.text
-                                font.family: "Cantarell"
-                                font.pixelSize: Theme.fontSize * 1.3
-                                text: "Use fingerprint"
-                            }
-                            MouseArea {
-                                id: fpMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                onClicked: root.scan()
-                            }
                         }
                     }
                 }

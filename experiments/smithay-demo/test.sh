@@ -20,7 +20,7 @@ autostart_wf_shell = false
 [output:HEADLESS-1]
 mode = 1280x800
 EOT
-clean=(env -i "HOME=$dir/home" "XDG_RUNTIME_DIR=$dir/run" "LANG=en_NZ.UTF-8" "_WAYFIRE_SOCKET=$dir/run/test.sock"
+clean=(env -i "HOME=$dir/home" "XDG_RUNTIME_DIR=$dir/run" "LANG=en_NZ.UTF-8" "_WAYFIRE_SOCKET=$dir/run/test.sock" DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent
   "PATH=$HOME/.local/bin:$HOME/.cargo/bin:/usr/bin:/bin" "CARGO_HOME=$HOME/.cargo" "RUSTUP_HOME=$HOME/.rustup")
 # Build first, so compile time does not count against the compositor's time limit.
 "${clean[@]}" cargo build -q --manifest-path "$here/Cargo.toml" --bins

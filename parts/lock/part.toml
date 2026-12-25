@@ -25,6 +25,6 @@ default = false
 
 [settings.fingerprint]
 type = "bool"
-label = "Fingerprint button"
-help = "Shows a button that checks the fingerprint reader with fprintd."
+label = "Fingerprint unlock"
+help = "Listens on the fingerprint reader while locked, if a finger is enrolled."
 default = true
