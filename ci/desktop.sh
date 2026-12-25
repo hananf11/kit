@@ -16,7 +16,7 @@ if [ "$step" != test ]; then
 dnf install -y -q --setopt=install_weak_deps=False \
   git cargo rust gcc pkgconf-pkg-config \
   libinput-devel libseat-devel mesa-libgbm-devel libdrm-devel systemd-devel libxkbcommon-devel \
-  wayfire quickshell kitty grim ImageMagick dbus-daemon procps-ng uv python3 \
+  wayfire quickshell kitty grim ImageMagick dbus-daemon procps-ng uv python3 util-linux shadow-utils \
   mesa-dri-drivers mesa-libEGL mesa-libGL libglvnd-egl libwayland-client libwayland-egl \
   google-noto-sans-fonts
 fi
@@ -28,4 +28,12 @@ uv venv -q --allow-existing target/venv
 uv pip sync -q --python target/venv tests/e2e/requirements.txt
 # No graphics card here, so everything draws in software.
 export LIBGL_ALWAYS_SOFTWARE=1
-PYTHONDONTWRITEBYTECODE=1 target/venv/bin/pytest tests/e2e -p no:cacheprovider -v
+tests=(env PYTHONDONTWRITEBYTECODE=1 KIT_TRY_SKIP_BUILD=1 target/venv/bin/pytest tests/e2e -p no:cacheprovider -v)
+if [ "$(id -u)" = 0 ]; then
+  # wayfire refuses to run as root, and a desktop should not anyway.
+  id tester >/dev/null 2>&1 || useradd -m tester
+  mkdir -p target/test
+  chown tester target/test
+  tests=(runuser -u tester -- "${tests[@]}")
+fi
+"${tests[@]}"

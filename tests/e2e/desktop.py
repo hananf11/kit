@@ -55,6 +55,8 @@ class Desktop:
             # The real fingerprint reader must stay out of reach.
             "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/nonexistent",
         }
+        if "KIT_TRY_SKIP_BUILD" in os.environ:
+            self.env["KIT_TRY_SKIP_BUILD"] = "1"
         # Machines without a graphics card draw in software.
         if "LIBGL_ALWAYS_SOFTWARE" in os.environ:
             self.env |= {
