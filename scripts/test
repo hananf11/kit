@@ -6,6 +6,6 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 scripts/check
 cargo build --locked -q --manifest-path experiments/smithay-demo/Cargo.toml
-uv venv -q --allow-existing target/venv
-uv pip sync -q --python target/venv tests/e2e/requirements.txt
-PYTHONDONTWRITEBYTECODE=1 target/venv/bin/pytest tests/e2e -p no:cacheprovider "$@"
+uv venv -q --allow-existing .venv
+uv pip sync -q --python .venv tests/e2e/requirements.txt
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/pytest tests/e2e -p no:cacheprovider "$@"

@@ -24,11 +24,11 @@ fi
 
 cargo build --locked -q
 cargo build --locked -q --manifest-path experiments/smithay-demo/Cargo.toml
-uv venv -q --allow-existing target/venv
-uv pip sync -q --python target/venv tests/e2e/requirements.txt
+uv venv -q --allow-existing .venv
+uv pip sync -q --python .venv tests/e2e/requirements.txt
 # No graphics card here, so everything draws in software.
 export LIBGL_ALWAYS_SOFTWARE=1
-tests=(env PYTHONDONTWRITEBYTECODE=1 KIT_TRY_SKIP_BUILD=1 target/venv/bin/pytest tests/e2e -p no:cacheprovider -v)
+tests=(env PYTHONDONTWRITEBYTECODE=1 KIT_TRY_SKIP_BUILD=1 .venv/bin/pytest tests/e2e -p no:cacheprovider -v)
 if [ "$(id -u)" = 0 ]; then
   # wayfire refuses to run as root, and a desktop should not anyway.
   id tester >/dev/null 2>&1 || useradd -m tester
