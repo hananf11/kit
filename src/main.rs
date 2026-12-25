@@ -27,6 +27,8 @@ enum Command {
     Init,
     /// Start the shell and roll back if it fails
     Run,
+    /// Lock the screen
+    Lock,
     /// Open an app part, such as `settings`
     Open { part: String },
     /// Show parts, the active generation and drafts
@@ -116,6 +118,9 @@ fn confirm(question: &str) -> Result<bool> {
 
 fn main() -> Result<()> {
     let command = Cli::parse().command;
+    if matches!(command, Command::Lock) {
+        return run::lock();
+    }
     let store = Store::from_env()?;
     if matches!(command, Command::Run) {
         return run::run(&store); // long lived, so it takes the lock only while changing state
@@ -125,7 +130,7 @@ fn main() -> Result<()> {
     }
     let _lock = store.lock()?;
     match command {
-        Command::Run | Command::Open { .. } => {}
+        Command::Run | Command::Lock | Command::Open { .. } => {}
         Command::Init => {
             store.init()?;
             println!("ready; start the shell with `kit run`");

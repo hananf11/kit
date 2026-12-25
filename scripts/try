@@ -24,7 +24,7 @@ fi
 # rust toolchain differs from the host's, which would otherwise force a full rebuild).
 [ -n "${KIT_TRY_SKIP_BUILD:-}" ] || cargo build --locked -q
 # Its own Kit data and config, so a real install is never touched.
-trial=$PWD/target/try/$name
+trial=${KIT_TRY_DIR:-$PWD/target/try/$name}
 start_shell=$trial/start-shell
 export XDG_DATA_HOME=$trial/data XDG_CONFIG_HOME=$trial/config
 mkdir -p "$trial"

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Every test: the Rust checks, then end-to-end tests of the whole desktop on an invisible screen.
+# Needs uv, wayfire, grim, ImageMagick and what the README lists for building.
+# Arguments go to pytest, such as `scripts/test -k lock`.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+scripts/check
+cargo build --locked -q --manifest-path experiments/smithay-demo/Cargo.toml
+uv venv -q --allow-existing target/venv
+uv pip sync -q --python target/venv tests/e2e/requirements.txt
+PYTHONDONTWRITEBYTECODE=1 target/venv/bin/pytest tests/e2e -p no:cacheprovider "$@"

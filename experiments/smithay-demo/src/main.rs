@@ -219,6 +219,19 @@ impl Demo {
         }
     }
 
+    fn command(&mut self, mut stream: std::os::unix::net::UnixStream) {
+        use std::io::{BufRead, Write};
+        let mut line = String::new();
+        let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
+        if std::io::BufReader::new(&stream).read_line(&mut line).is_ok() && line.trim() == "lock" {
+            eprintln!("smithay-demo: lock requested by command");
+            if !self.locked {
+                self.start_locker();
+            }
+            let _ = stream.write_all(b"ok\n");
+        }
+    }
+
     /// Runs twice a second: auto-lock, and a new lock screen if one dies while locked.
     fn tick(&mut self) {
         if let Some(child) = &mut self.locker {
@@ -610,14 +623,16 @@ impl Demo {
     fn key(&mut self, code: smithay::input::keyboard::Keycode, state: KeyState, time: smithay::backend::input::InputTime) {
         self.last_input = Instant::now();
         let kb = self.seat.get_keyboard().unwrap();
+        let real_screen = self.drm.is_some();
         let act = kb.input::<Action, _>(self, code, state, SERIAL_COUNTER.next_serial(), time, |_, mods, h| {
-            if state != KeyState::Pressed || !mods.alt { return FilterResult::Forward; }
+            if state != KeyState::Pressed { return FilterResult::Forward; }
             // Ctrl+Alt+F1..F12: always available, so there is a way out to a text console.
             let sym = h.modified_sym().raw();
             if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                 return FilterResult::Intercept(Action::Vt((sym - keysyms::KEY_XF86Switch_VT_1) as i32 + 1));
             }
-            if mods.ctrl && sym == keysyms::KEY_BackSpace { return FilterResult::Intercept(Action::Quit); }
+            if mods.ctrl && mods.alt && sym == keysyms::KEY_BackSpace { return FilterResult::Intercept(Action::Quit); }
+            if !(if real_screen { mods.logo } else { mods.alt }) { return FilterResult::Forward; }
             match h.modified_sym().raw() {
                 keysyms::KEY_Left => FilterResult::Intercept(Action::SnapLeft),
                 keysyms::KEY_Right => FilterResult::Intercept(Action::SnapRight),
@@ -969,6 +984,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     IdleInhibitManagerState::new::<Demo>(&dh);
     let handle = event_loop.handle();
+    // `kit lock` talks to us here. The folder is private to the user.
+    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+        let path = std::path::Path::new(&dir).join(format!("kit-{}.sock", socket.to_string_lossy()));
+        let _ = std::fs::remove_file(&path);
+        let control = std::os::unix::net::UnixListener::bind(&path)?;
+        control.set_nonblocking(true)?;
+        handle.insert_source(Generic::new(control, Interest::READ, Mode::Level), |_, control, s| {
+            while let Ok((stream, _)) = control.accept() {
+                s.command(stream);
+            }
+            Ok(PostAction::Continue)
+        })?;
+    }
     handle.insert_source(Timer::immediate(), |_, _, s| {
         s.tick();
         TimeoutAction::ToDuration(Duration::from_millis(500))

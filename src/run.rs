@@ -5,6 +5,8 @@ use crate::{parts::check_name, store::Store};
 use anyhow::{Context, Result, bail};
 use std::{
     fs::{self, File},
+    io::{Read, Write},
+    os::unix::net::UnixStream,
     path::{Path, PathBuf},
     process::{Child, Command},
     thread::sleep,
@@ -60,6 +62,22 @@ fn supervise(store: &Store, generation: &Path, good: &mut Option<PathBuf>) -> Re
         fs::copy(&log, store.data.join("failed.log"))?;
     }
     Ok(failed)
+}
+
+/// Asks the Kit compositor of this session to lock the screen.
+pub fn lock() -> Result<()> {
+    let dir = std::env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR is not set")?;
+    let display = std::env::var("WAYLAND_DISPLAY").context("not in a Wayland session")?;
+    let path = Path::new(&dir).join(format!("kit-{display}.sock"));
+    let mut socket = UnixStream::connect(&path).context("this session is not running Kit")?;
+    socket.set_read_timeout(Some(Duration::from_secs(5)))?;
+    socket.write_all(b"lock\n")?;
+    let mut reply = String::new();
+    socket.read_to_string(&mut reply)?;
+    if reply.trim() != "ok" {
+        bail!("the compositor did not lock");
+    }
+    Ok(())
 }
 
 /// Opens an app part from the active generation and waits for it to close.

@@ -67,6 +67,12 @@ scripts/try niri      # niri with floating windows
 
 An experiment is one file in `experiments/` with a compositor command and its config. To vary one, source it in a new file and override `config` or `compositor`. Neither compositor is fully supported yet.
 
+## Tests
+
+`scripts/test` runs everything: the Rust checks, then end-to-end tests that drive the whole desktop on an invisible screen (needs `uv wayfire grim ImageMagick`). What Kit promises is written as scenarios in `tests/e2e/features/`; a failure saves a screenshot and logs under `target/test/`.
+
+`kit lock` locks a Kit session from a script. On a real screen the shortcuts use Super (Super+L locks); in a window they use Alt.
+
 ## Settings
 
 `kit open settings` opens a window for themes and every setting (Alt+S in the Smithay demo). It runs the commands below, so each change is tested before it applies.
