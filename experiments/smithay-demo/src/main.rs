@@ -145,7 +145,7 @@ fn zone_at(f: &Rectangle<i32, Logical>, p: Point<f64, Logical>) -> Zone {
 }
 
 #[derive(Clone, Copy)]
-enum Action { SnapLeft, SnapRight, Spawn, Close, Lock }
+enum Action { SnapLeft, SnapRight, Spawn, Close, Lock, Settings }
 
 struct Win {
     window: Window,
@@ -294,7 +294,7 @@ impl Demo {
     fn act(&mut self, a: Action) {
         eprintln!("smithay-demo: action {}", match a {
             Action::SnapLeft => "snap-left", Action::SnapRight => "snap-right",
-            Action::Spawn => "spawn", Action::Close => "close", Action::Lock => "lock",
+            Action::Spawn => "spawn", Action::Close => "close", Action::Lock => "lock", Action::Settings => "settings",
         });
         match (a, self.windows.last_mut()) {
             (Action::Spawn, _) => {
@@ -304,6 +304,13 @@ impl Demo {
             (Action::SnapRight, Some(w)) => w.place = Place::Right,
             (Action::Close, Some(w)) => w.window.toplevel().unwrap().send_close(),
             (Action::Lock, _) => self.start_locker(),
+            (Action::Settings, _) => {
+                let command = std::env::var("SMITHAY_DEMO_SETTINGS").unwrap_or_else(|_| "kit open settings".into());
+                let words: Vec<&str> = command.split_whitespace().collect();
+                if let Err(err) = Command::new(words[0]).args(&words[1..]).env_remove("DISPLAY").spawn() {
+                    eprintln!("smithay-demo: failed to open settings: {err}");
+                }
+            }
             _ => {}
         }
         self.layout();
@@ -605,6 +612,7 @@ impl Demo {
                 keysyms::KEY_Return => FilterResult::Intercept(Action::Spawn),
                 keysyms::KEY_q => FilterResult::Intercept(Action::Close),
                 keysyms::KEY_l => FilterResult::Intercept(Action::Lock),
+                keysyms::KEY_s => FilterResult::Intercept(Action::Settings),
                 _ => FilterResult::Forward,
             }
         });

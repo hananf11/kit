@@ -29,8 +29,9 @@ start_shell=$trial/start-shell
 export XDG_DATA_HOME=$trial/data XDG_CONFIG_HOME=$trial/config
 mkdir -p "$trial"
 target/debug/kit init >/dev/null
-printf '#!/bin/sh\nexec env "XDG_DATA_HOME=%s" "XDG_CONFIG_HOME=%s" quickshell -p "%s"\n' \
-  "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME/kit/current/shell.qml" >"$start_shell"
+# `kit run` restarts the shell whenever a setting or part changes.
+printf '#!/bin/sh\nexec env "XDG_DATA_HOME=%s" "XDG_CONFIG_HOME=%s" "%s" run\n' \
+  "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$PWD/target/debug/kit" >"$start_shell"
 chmod +x "$start_shell"
 # Apps opened inside the experiment should use the normal folders.
 unset XDG_DATA_HOME XDG_CONFIG_HOME

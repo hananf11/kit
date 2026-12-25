@@ -47,6 +47,14 @@ pub const BUILTINS: &[(&str, &[File])] = &[
             ("CHANGES.md", include_bytes!("../parts/calendar/CHANGES.md")),
         ],
     ),
+    (
+        "settings",
+        &[
+            ("part.toml", include_bytes!("../parts/settings/part.toml")),
+            ("main.qml", include_bytes!("../parts/settings/main.qml")),
+            ("CHANGES.md", include_bytes!("../parts/settings/CHANGES.md")),
+        ],
+    ),
 ];
 
 #[derive(Deserialize)]
@@ -114,6 +122,24 @@ pub fn assemble(parts: &Path, values: &Values, theme: &Choice, out: &Path) -> Re
             }
             // Installs from before themes moved into the core still have this part.
             "theme" => {}
+            // A window of its own, opened with `kit open`; the shell does not load it.
+            "app" => fs::write(
+                out.join(format!("{name}.qml")),
+                format!(
+                    r#"import Quickshell
+import QtQuick
+
+ShellRoot {{
+    Loader {{
+        Component.onCompleted: setSource("parts/{name}/main.qml", {{ {} }})
+        onStatusChanged: if (status === Loader.Error)
+            Qt.exit(1)
+    }}
+}}
+"#,
+                    property.unwrap_or_default()
+                ),
+            )?,
             "bar-widget" => {
                 let settings = settings.unwrap_or_else(|| "null".to_owned());
                 widgets.push(format!(

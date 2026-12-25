@@ -163,7 +163,8 @@ impl Store {
 
     pub fn init(&self) -> Result<()> {
         if self.data.join("state.json").exists() {
-            return self.sync_upstream();
+            self.sync_upstream()?;
+            return self.add_new_parts();
         }
         // state.json is written last, so anything left by an interrupted init is rebuilt.
         for dir in [self.repo(), self.upstream()] {
@@ -177,6 +178,40 @@ impl Store {
         }
         self.rebuild()?;
         self.save(&State::default())
+    }
+
+    /// A part this release ships for the first time has nothing of the user's to overwrite, so it
+    /// is added directly instead of being offered as an update.
+    fn add_new_parts(&self) -> Result<()> {
+        let mut state = self.state()?;
+        let mut added = false;
+        for (name, _) in BUILTINS {
+            let path = format!("parts/{name}");
+            let repo = self.repo();
+            if repo.join(&path).exists() {
+                continue;
+            }
+            copy_dir(&self.upstream().join(&path), &repo.join(&path))?;
+            git(&repo, &["add", "-A", &path])?;
+            git(
+                &repo,
+                &[
+                    "commit",
+                    "-qm",
+                    &format!("{name}: new in this release"),
+                    "--",
+                    &path,
+                ],
+            )?;
+            let change = git(&self.upstream(), &["log", "-1", "--format=%h", "--", &path])?;
+            state.taken.insert(change.trim().to_owned());
+            added = true;
+        }
+        if added {
+            self.save(&state)?;
+            self.rebuild()?;
+        }
+        Ok(())
     }
 
     /// Records each part that differs in this release as one upstream change.

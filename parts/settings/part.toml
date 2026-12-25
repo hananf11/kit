@@ -1,0 +1,4 @@
+version = "0.1.0"
+purpose = "Settings window for themes and every part's settings. Open with `kit open settings`."
+provides = "app"
+access = []

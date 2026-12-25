@@ -247,3 +247,17 @@ fn own_wallpaper_applies_and_survives_an_update() {
     let draft = data.join("drafts/wallpaper/wallpaper.jpg");
     assert_eq!(fs::read(draft).ok(), Some(mine.to_vec()));
 }
+
+#[test]
+fn a_part_new_in_this_release_is_added_to_an_existing_install() {
+    let (home, data) = setup();
+    for repo in ["upstream", "repo"] {
+        let dir = data.join(repo);
+        git(&dir, &["rm", "-rq", "parts/settings"]);
+        git(&dir, &["commit", "-q", "--amend", "--no-edit"]);
+    }
+    ok(home.path(), &["init"]);
+    assert!(data.join("repo/parts/settings/main.qml").is_file());
+    assert!(data.join("current/settings.qml").is_file());
+    assert!(ok(home.path(), &["updates"]).contains("no pending changes"));
+}

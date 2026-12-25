@@ -1,7 +1,7 @@
 //! Supervises Quickshell. A generation that fails is replaced by the last one that worked, then by
 //! the built-ins. A shell that freezes without exiting is not detected.
 
-use crate::store::Store;
+use crate::{parts::check_name, store::Store};
 use anyhow::{Context, Result, bail};
 use std::{
     fs::{self, File},
@@ -60,6 +60,28 @@ fn supervise(store: &Store, generation: &Path, good: &mut Option<PathBuf>) -> Re
         fs::copy(&log, store.data.join("failed.log"))?;
     }
     Ok(failed)
+}
+
+/// Opens an app part from the active generation and waits for it to close.
+pub fn open(store: &Store, part: &str) -> Result<()> {
+    check_name(part)?;
+    store.state()?;
+    let file = fs::read_link(store.current())
+        .context("no active generation; run `kit init`")?
+        .join(format!("{part}.qml"));
+    if !file.is_file() {
+        bail!("{part} is not an app; try `kit open settings`");
+    }
+    let status = Command::new("quickshell")
+        .arg("-p")
+        .arg(file)
+        .env("KIT_BIN", std::env::current_exe()?)
+        .status()
+        .context("could not start quickshell; is it installed?")?;
+    if !status.success() {
+        bail!("{part} stopped with {status}");
+    }
+    Ok(())
 }
 
 pub fn run(store: &Store) -> Result<()> {

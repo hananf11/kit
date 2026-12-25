@@ -67,6 +67,8 @@ An experiment is one file in `experiments/` with a compositor command and its co
 
 ## Settings
 
+`kit open settings` opens a window for themes and every setting (Alt+S in the Smithay demo). It runs the commands below, so each change is tested before it applies.
+
 Parts declare typed settings with defaults, so changing one is not a fork and does not block updates.
 
 ```bash
