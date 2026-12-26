@@ -316,7 +316,9 @@ impl Demo {
         });
         match (a, self.windows.last_mut()) {
             (Action::Spawn, _) => {
-                Command::new("kitty").env_remove("DISPLAY").spawn().ok();
+                if let Err(err) = Command::new("kitty").env_remove("DISPLAY").spawn() {
+                    eprintln!("kit-compositor: failed to start the terminal (kitty): {err}");
+                }
             }
             (Action::SnapLeft, Some(w)) => w.place = Place::Left,
             (Action::SnapRight, Some(w)) => w.place = Place::Right,
