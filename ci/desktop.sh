@@ -23,7 +23,7 @@ fi
 [ "$step" != deps ] || exit 0
 
 cargo build --locked -q
-cargo build --locked -q --manifest-path experiments/smithay-demo/Cargo.toml
+cargo build --locked -q --manifest-path compositor/Cargo.toml
 uv venv -q --allow-existing .venv
 uv pip sync -q --python .venv tests/e2e/requirements.txt
 # No graphics card here, so everything draws in software.

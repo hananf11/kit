@@ -695,6 +695,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
+name = "kit-compositor"
+version = "0.1.0"
+dependencies = [
+ "smithay",
+ "tracing-subscriber",
+ "wayland-client",
+ "wayland-protocols",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1379,16 +1389,6 @@ dependencies = [
  "wayland-protocols-wlr",
  "wayland-scanner",
  "xkeysym",
-]
-
-[[package]]
-name = "smithay-demo"
-version = "0.1.0"
-dependencies = [
- "smithay",
- "tracing-subscriber",
- "wayland-client",
- "wayland-protocols",
 ]
 
 [[package]]

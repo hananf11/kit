@@ -4,7 +4,7 @@
 # Optional: KIT_LOCK_AUTH_WRAPPER + KIT_FAKE_SHADOW (sandbox-only fake password, see sandbox-auth.sh).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-repo=$(cd "$here/../.." && pwd)
+repo=$(cd "$here/.." && pwd)
 : "${KIT_LOCK_DATA:?Kit data dir}"
 run=${XDG_RUNTIME_DIR:?}/kit-lock
 rm -rf "$run"

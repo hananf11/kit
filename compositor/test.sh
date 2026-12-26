@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# smithay-demo nested (winit backend) in an invisible Wayfire, with real key codes via stipc.
-# Same 10 checks as experiments/river-wm/test.sh; screenshots come from grim on the inner socket
+# kit-compositor nested (winit backend) in an invisible Wayfire, with real key codes via stipc.
+# Screenshots come from grim on the inner socket
 # (zwlr/ext screencopy is served by the compositor itself via ext_image_copy_capture_v1).
 set -euo pipefail
 dir=/tmp/kitdeps/demo-smithay
@@ -31,7 +31,7 @@ outer=$!
 cleanup() {
   kill "${comp:-0}" "$outer" 2>/dev/null || true
   # dbus-run-session does not pass the kill to the compositor child, so kill it by path too.
-  pkill -f "$here/target/debug/smithay-demo" 2>/dev/null || true
+  pkill -f "$here/target/debug/kit-compositor" 2>/dev/null || true
   sleep 1
   for m in gvfs doc; do fusermount3 -uz "$dir/run/$m" || true; done
 }
@@ -46,9 +46,9 @@ helper=$("$here/build-pam-auth.sh")
 fake_shadow=$dir/fake-shadow
 printf 'hekf:%s:19000:0:99999:7:::\n' "$(openssl passwd -6 password)" >"$fake_shadow"
 chmod 644 "$fake_shadow"
-"${clean[@]}" "WAYLAND_DISPLAY=$outer_sock" WINIT_UNIX_BACKEND=wayland RUST_LOG=info SMITHAY_DEMO_LOG_POINTER=1 \
-  "SMITHAY_DEMO_LOCK=env KIT_LOCK_TRACE=$dir/trace.log KIT_LOCK_DATA=$dir/kit-trial/data KIT_LOCK_AUTH=$helper KIT_LOCK_USER=hekf KIT_LOCK_AUTH_WRAPPER=$here/sandbox-auth.sh KIT_FAKE_SHADOW=$fake_shadow QT_QUICK_BACKEND=software $here/lock-client.sh" \
-  dbus-run-session "$bin/smithay-demo" >"$dir/compositor.log" 2>&1 &
+"${clean[@]}" "WAYLAND_DISPLAY=$outer_sock" WINIT_UNIX_BACKEND=wayland RUST_LOG=info KIT_LOG_POINTER=1 \
+  "KIT_LOCK=env KIT_LOCK_TRACE=$dir/trace.log KIT_LOCK_DATA=$dir/kit-trial/data KIT_LOCK_AUTH=$helper KIT_LOCK_USER=hekf KIT_LOCK_AUTH_WRAPPER=$here/sandbox-auth.sh KIT_FAKE_SHADOW=$fake_shadow QT_QUICK_BACKEND=software $here/lock-client.sh" \
+  dbus-run-session "$bin/kit-compositor" >"$dir/compositor.log" 2>&1 &
 comp=$!
 sleep 4
 inner=$(sed -n 's/.*listening on //p' "$dir/compositor.log" | head -1)
@@ -57,7 +57,7 @@ ienv=("${clean[@]}" "WAYLAND_DISPLAY=$inner")
 press() { python3 /tmp/kitdeps/wf/keys.py "$dir/run/test.sock" "$@" && sleep 3; }
 ishot() { "${ienv[@]}" timeout 20 grim "$dir/in-$1.png" >>"$dir/grim.log" 2>&1 || echo "inner grim failed: $1" >>"$dir/grim.log"; }
 list() { "${ienv[@]}" "$bin/toplevels" 1 >"$dir/toplevels-$1.log" 2>&1 || true; }
-# The real Kit shell: bar, calendar and wallpaper from target/try/smithay's data, as scripts/try sets up.
+# The real Kit shell: bar, calendar and wallpaper from target/try/kit's data, as scripts/try sets up.
 trial=$dir/kit-trial
 data=$trial/data
 mkdir -p "$data" "$trial/config"

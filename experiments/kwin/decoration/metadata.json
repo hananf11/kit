@@ -1,8 +1,0 @@
-{
-    "KPackageStructure": "KWin/Decoration",
-    "KPlugin": {
-        "Id": "kit",
-        "License": "MIT",
-        "Name": "Kit"
-    }
-}

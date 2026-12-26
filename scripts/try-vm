@@ -12,7 +12,7 @@ out=$repo/target/vm
 kernel=/usr/lib/modules/$(uname -r)/vmlinuz
 
 cargo build --locked -q
-cargo build --locked -q --manifest-path experiments/smithay-demo/Cargo.toml
+cargo build --locked -q --manifest-path compositor/Cargo.toml
 mkdir -p "$out"
 
 podman image inspect kit-demo >/dev/null 2>&1 || podman build -t kit-demo -f Containerfile .
@@ -41,10 +41,10 @@ seatd >/run/seatd.log 2>&1 &
 sleep 1
 cd $repo
 export LIBSEAT_BACKEND=seatd KIT_TRY_SKIP_BUILD=1 QT_QUICK_BACKEND=software KIT_IDLE_LOCK_SECS=\${KIT_IDLE_LOCK_SECS:-300}
-scripts/try smithay >/dev/ttyS0 2>&1 &
+scripts/try >/dev/ttyS0 2>&1 &
 sleep 20
 echo ---- compositor log >/dev/ttyS0
-tail -f target/try/smithay/compositor.log >/dev/ttyS0
+tail -f target/try/kit/compositor.log >/dev/ttyS0
 EOF
 chmod +x "$out/init"
 
@@ -57,14 +57,13 @@ podman unshare bash -euc '
   mkdir -p "$out/root"
   podman export "$container" | tar -x -C "$out/root"
   mkdir -p "$out/root/usr/lib/modules" "$out/root$repo/target/debug" \
-    "$out/root$repo/experiments/smithay-demo/target/debug"
+    "$out/root$repo/compositor/target/debug"
   cp -a "/usr/lib/modules/$(uname -r)" "$out/root/usr/lib/modules/"
   cp -a "$repo/scripts" "$repo/parts" "$repo/themes" "$out/root$repo/"
   cp -a "$repo/target/debug/kit" "$out/root$repo/target/debug/"
-  cp -a "$repo"/experiments/*.sh "$out/root$repo/experiments/"
-  cp -a "$repo"/experiments/smithay-demo/*.sh "$out/root$repo/experiments/smithay-demo/"
-  cp -a "$repo/experiments/smithay-demo/target/debug/smithay-demo" \
-    "$out/root$repo/experiments/smithay-demo/target/debug/"
+  cp -a "$repo"/compositor/*.sh "$out/root$repo/compositor/"
+  cp -a "$repo/compositor/target/debug/kit-compositor" \
+    "$out/root$repo/compositor/target/debug/"
   cp -a "$out/init" "$out/root/init"
   rm -f "$out/disk.img"
   mke2fs -q -t ext4 -d "$out/root" "$out/disk.img" 4G

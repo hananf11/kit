@@ -1,14 +1,15 @@
 # Kit
 
-A desktop shell made of forkable parts, on niri and Quickshell. Users change any part and still receive updates.
+A desktop shell made of forkable parts, with its own Smithay compositor and a Quickshell shell. Users change any part and still receive updates.
 
-Status: early prototype. Bar and calendar parts; core and CLI work. See README.md for limits.
+Status: early prototype. Core, CLI, compositor and a few parts work. See README.md for limits.
 
 ## Layout
 
 - `src/`: the `kit` core and CLI (Rust). Load, try, apply, undo, update, scan, safe mode.
 - `parts/<name>/`: `part.toml`, `main.qml`, `CHANGES.md`.
-- `tests/`: integration and failure tests.
+- `compositor/`: the Wayland compositor (its own Cargo project).
+- `tests/`: integration and failure tests; `tests/e2e/` drives the whole desktop.
 
 ## Invariants
 
@@ -23,7 +24,7 @@ Breaking one of these is a bug, even if every check passes.
 7. Parts use each other only through declared interfaces.
 8. `part.toml` permissions are declarations, not a sandbox. Never present them as enforced.
 9. Never write "safe" for a scan result. Report what was checked and by what.
-10. The lock screen and password prompts stay outside Kit.
+10. Only the compositor can unlock the session, and a crashed or broken lock screen never does.
 11. No agent sees or controls the user's real screen, windows or clipboard. Previews run in an isolated headless session.
 12. Anything a user might want to change is a typed setting with a sensible default. The core knows setting types, never what a part does with them.
 
@@ -33,7 +34,7 @@ Breaking one of these is a bug, even if every check passes.
 - Search for existing code before adding a function.
 - No `unsafe`, `unwrap`, `expect`, `todo!` or `dbg!`. Return errors with context that says what to do next.
 - Comments explain why, not what.
-- The core never assumes a distro, package manager or Fedora path. niri-specific code stays behind one module.
+- The core never assumes a distro, package manager or Fedora path. Compositor-specific code stays out of the core.
 - Ask before adding a dependency or changing a version.
 - Commands that report state support `--json`.
 
@@ -51,6 +52,7 @@ Follow [DESIGN.md](DESIGN.md). After a visual change, open every popup you touch
 
 ```bash
 scripts/check          # format, lint, tests, guard, end to end
+scripts/test           # the above, then the whole desktop
 scripts/shot calendar  # screenshot to target/shot.png
 ```
 

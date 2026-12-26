@@ -1,30 +1,18 @@
 #!/usr/bin/env bash
-# Runs Kit under an experiment, in a window on the current desktop. Close the window to quit.
-# Usage: scripts/try <name>     KIT_TRY_CONFIG_ONLY=1 writes the config and stops.
-#
-# An experiment is experiments/<name>.sh. It sets `compositor` to the command that takes a config
-# file, and defines `config`, which prints that file. It can source another experiment and override
-# either. "$trial" is its private folder and "$start_shell" the command that starts Kit.
+# Runs the Kit desktop in a window on the current one. Close the window to quit.
+# Usage: scripts/try    KIT_TRY_BUILD_ONLY=1 builds and sets up, then stops.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-
-name=${1:-}
-experiment=experiments/$name.sh
-if [ -z "$name" ] || [ ! -f "$experiment" ]; then
-  echo "usage: scripts/try <name>, one of:" >&2
-  for file in experiments/*.sh; do
-    file=${file##*/}
-    echo "  ${file%.sh}" >&2
-  done
-  exit 2
-fi
 
 # KIT_TRY_SKIP_BUILD reuses a build already done on the host. scripts/try-podman builds on the
 # host, then runs the container with this set, so the container never recompiles (the container's
 # rust toolchain differs from the host's, which would otherwise force a full rebuild).
-[ -n "${KIT_TRY_SKIP_BUILD:-}" ] || cargo build --locked -q
+if [ -z "${KIT_TRY_SKIP_BUILD:-}" ]; then
+  cargo build --locked -q
+  cargo build --locked -q --manifest-path compositor/Cargo.toml
+fi
 # Its own Kit data and config, so a real install is never touched.
-trial=${KIT_TRY_DIR:-$PWD/target/try/$name}
+trial=${KIT_TRY_DIR:-$PWD/target/try/kit}
 start_shell=$trial/start-shell
 export XDG_DATA_HOME=$trial/data XDG_CONFIG_HOME=$trial/config
 mkdir -p "$trial"
@@ -33,28 +21,28 @@ target/debug/kit init >/dev/null
 printf '#!/bin/sh\nexec env "XDG_DATA_HOME=%s" "XDG_CONFIG_HOME=%s" "%s" run\n' \
   "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$PWD/target/debug/kit" >"$start_shell"
 chmod +x "$start_shell"
-# Apps opened inside the experiment should use the normal folders.
+# Apps opened inside the desktop should use the normal folders.
 unset XDG_DATA_HOME XDG_CONFIG_HOME
-# Without this, some apps open on the outer desktop through X11. A compositor that needs an X11
-# window of its own can use "$outer_display".
-export outer_display=${DISPLAY:-}
+# Without this, some apps open on the outer desktop through X11.
 unset DISPLAY
 
-compositor=()
-# shellcheck source=/dev/null
-. "$experiment"
-config >"$trial/compositor.conf"
-if [ -n "${KIT_TRY_CONFIG_ONLY:-}" ]; then
-  echo "$trial/compositor.conf"
-  exit 0
-fi
+[ -z "${KIT_TRY_BUILD_ONLY:-}" ] || exit 0
 
+export KIT_SHELL=$start_shell
+export KIT_SETTINGS="env XDG_DATA_HOME=$trial/data XDG_CONFIG_HOME=$trial/config $PWD/target/debug/kit open settings"
+# The demo's password is always "password" (demo-auth.sh); your own password is never involved.
+# An enrolled fingerprint also unlocks, outside containers. The lock helper is named by path: a
+# bare name would be looked up in PATH, where this folder is not.
+export KIT_LOCK="env KIT_LOCK_DATA=$trial/data KIT_LOCK_USER=${USER:-$(id -un)} KIT_LOCK_AUTH=$PWD/compositor/demo-auth.sh compositor/lock-client.sh"
+
+echo "Alt+arrows snap, Alt+Enter terminal, Alt+Q close, Alt+S settings, Alt+L lock (the password is: password)."
+echo "Locks by itself after ${KIT_IDLE_LOCK_SECS:-300}s without input (KIT_IDLE_LOCK_SECS=0 turns that off)."
 echo "log: $trial/compositor.log"
 # A private session bus, so apps open in this window instead of on the outer desktop.
 # Nested compositors can repeat "Broken pipe" thousands of times a second; keep it out of the log.
-if ! dbus-run-session "${compositor[@]}" "$trial/compositor.conf" 2>&1 |
+if ! dbus-run-session compositor/target/debug/kit-compositor 2>&1 |
   grep --line-buffered -av 'Broken pipe' >"$trial/compositor.log"; then
-  echo "$name failed; end of the log:" >&2
+  echo "Kit failed; end of the log:" >&2
   tail -n 15 "$trial/compositor.log" >&2
   exit 1
 fi

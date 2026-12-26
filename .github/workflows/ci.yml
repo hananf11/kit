@@ -26,7 +26,7 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
-      - run: shellcheck -x ci/*.sh .githooks/* scripts/* experiments/*.sh
+      - run: shellcheck -x ci/*.sh .githooks/* scripts/*
 
   supply-chain:
     runs-on: ubuntu-24.04
@@ -77,7 +77,7 @@ jobs:
         with:
           workspaces: |
             .
-            experiments/smithay-demo
+            compositor
           # A failing test must not throw away the compile.
           cache-on-failure: true
       - run: ci/desktop.sh test

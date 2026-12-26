@@ -1,40 +1,36 @@
 # Kit
 
-A desktop shell made of parts you can fork and still update, on [niri](https://github.com/niri-wm/niri) and [Quickshell](https://quickshell.org). "Kit" is a working name.
+A desktop made of parts you can fork and still update: its own Wayland compositor, built on [Smithay](https://github.com/Smithay/smithay), with the shell on [Quickshell](https://quickshell.org). "Kit" is a working name.
 
-**Early prototype.** Today it is a wallpaper and a top bar with a clock and calendar. Tested headless with sway; not yet used as a daily desktop or run under niri.
+**Early prototype.** It has a wallpaper, a top bar with a calendar, a lock screen, a settings window and floating windows. **It is not ready to use as your desktop**: see [Limits](#limits).
 
-## Install (Fedora)
+## Try it (Fedora)
+
+It runs in a window on your current desktop, with its own settings. Apps opened inside it use your real files.
 
 ```bash
-sudo dnf install niri quickshell swayidle swaylock sway grim bubblewrap git cargo
-cargo install --locked --git https://github.com/hananf11/kit
-kit init
+sudo dnf install cargo gcc git quickshell kitty dbus-daemon libinput-devel libseat-devel mesa-libgbm-devel libxkbcommon-devel
+scripts/try
 ```
 
-`sway` and `grim` are only for previews. Add to your niri config, with the full path to `kit` if niri does not find it:
+| Keys | Action |
+|---|---|
+| Alt+Enter | terminal |
+| Alt+Q | close the window |
+| Alt+Left, Alt+Right | snap |
+| Alt+drag | move or resize |
+| Alt+S | settings |
+| Alt+L, or `kit lock` | lock (the password is `password`) |
 
-```kdl
-spawn-at-startup "kit" "run"
-binds {
-    Mod+Shift+Escape { spawn "kit" "safe"; }
-}
-```
+It also locks after five minutes without input, unless an app asks to stay awake (`KIT_IDLE_LOCK_SECS` changes the time, 0 turns it off). Your own password is never involved; an enrolled fingerprint also unlocks.
 
-For a blurred top bar (niri 26.04 or newer), also add:
+`scripts/try-podman` runs the same thing inside a `fedora:45` container, with rootless podman by default (`PODMAN=docker` for docker). It builds on the host and shares only the Wayland socket, so there is no fingerprint reader, and it draws in software (`KIT_DEMO_GPU=1` passes the graphics card through).
 
-```kdl
-layer-rule {
-    match namespace="^kit-bar$"
-    background-effect {
-        blur true
-    }
-}
-```
+`scripts/try-vm` boots Kit on a virtual machine's own screen, driving the display and keyboard directly (needs podman and qemu, no root). There the shortcuts use Super instead of Alt. This has not been run on real hardware.
 
-`kit set bar opacity 60` to `100` controls how much shows through.
+## Tests
 
-The keybinding brings back the built-in shell if yours stops working. `kit resume` returns to your parts.
+`scripts/test` runs the Rust checks, then end-to-end tests that drive the whole desktop on an invisible screen (needs `uv wayfire grim ImageMagick`). What Kit promises is written as scenarios in `tests/e2e/features/`; a failure saves a screenshot and logs under `target/test/`. Older window and lock checks in `compositor/test.sh` and `compositor/idle-test.sh` are still to be moved over.
 
 ## Use
 
@@ -49,33 +45,9 @@ kit take <id>        # three-way merge into a draft; or: kit skip <id>
 kit agent calendar "show week numbers"   # Pi edits the draft
 ```
 
-## Experiments
-
-`scripts/try <name>` opens Kit under an experiment in a window on your current desktop. It keeps its Kit data in `target/try/<name>`, but apps opened inside it use your real files. Helium (Alt+B) gets a separate, empty profile there.
-
-```bash
-sudo dnf install wayfire quickshell kitty fuzzel cargo git bubblewrap
-scripts/try wayfire   # floating windows, snapping, overview
-scripts/try cosmic    # COSMIC's compositor (also needs cosmic-comp, cosmic-workspaces, cosmic-launcher)
-scripts/try kwin      # KDE's window manager (also needs kwin)
-scripts/try niri      # niri with floating windows
-```
-
-`scripts/try-podman <name>` runs the same demo inside a `fedora:45` container — rootless podman by default (`PODMAN=docker` for docker). It builds on the host and runs the prebuilt binary, sharing only the Wayland socket, so it is a reproducible way to try Kit and the basis for CI. Alt+L locks and the password is `password`, as in every run of this demo. It also locks after five minutes without input, unless an app asks to stay awake (`KIT_IDLE_LOCK_SECS` changes the time, 0 turns it off). The fingerprint reader is not available in the container, and rendering is software by default (set `KIT_DEMO_GPU=1` to pass the GPU through).
-
-`scripts/try-vm` boots the Smithay compositor on a virtual machine's own screen, driving the display and keyboard directly (needs podman and qemu, no root). It is how the real-screen backend is tested; it has not been run on real hardware.
-
-An experiment is one file in `experiments/` with a compositor command and its config. To vary one, source it in a new file and override `config` or `compositor`. Neither compositor is fully supported yet.
-
-## Tests
-
-`scripts/test` runs everything: the Rust checks, then end-to-end tests that drive the whole desktop on an invisible screen (needs `uv wayfire grim ImageMagick`). What Kit promises is written as scenarios in `tests/e2e/features/`; a failure saves a screenshot and logs under `target/test/`.
-
-`kit lock` locks a Kit session from a script. On a real screen the shortcuts use Super (Super+L locks); in a window they use Alt.
-
 ## Settings
 
-`kit open settings` opens a window for themes and every setting (Alt+S in the Smithay demo). It runs the commands below, so each change is tested before it applies.
+`kit open settings` opens a window for themes and every setting (Alt+S). It runs the commands below, so each change is tested before it applies.
 
 Parts declare typed settings with defaults, so changing one is not a fork and does not block updates.
 
@@ -147,7 +119,11 @@ A scan with no findings is not proof that code is harmless.
 - `kit run` detects crashes and load errors, not a frozen shell or a part that misbehaves.
 - The agent has no shell and can write only the draft, but it has network access, inherits your environment variables, and can read Pi's config (including credentials) and files outside your home directory. Read the diff before applying.
 - One update per part and per release. Updates that depend on each other, and parts added by a newer release, are not handled yet.
-- No window switcher, launcher, notifications or manager UI yet.
+- No app launcher, window switcher, notifications, maximise or fullscreen.
+- No scrolling, tap-to-click or display scaling.
+- No volume, brightness, network or battery controls.
+- On a real screen: one screen only, no sign-in entry, and no lock on suspend or lid close.
+- Kit's compositor has no `kit safe` shortcut yet, and X11 apps do not run.
 
 ## Develop
 
@@ -159,12 +135,8 @@ See [AGENTS.md](AGENTS.md).
 |---|---|
 | Build (Rust 1.89 or newer; rustup also works) | `cargo rustfmt clippy gcc git` |
 | `scripts/check` and `scripts/shot` | `bubblewrap sway quickshell grim python3 ImageMagick` |
-| `scripts/try` | `quickshell kitty fuzzel dbus-daemon` (Helium optional), plus the experiment's compositor |
-| `kit run` on a real session | `quickshell`, plus `niri` (or Wayfire, trial only) |
-
-```bash
-sudo dnf install cargo rustfmt clippy gcc git bubblewrap sway quickshell grim python3 ImageMagick wayfire kitty fuzzel dbus-daemon
-```
+| `scripts/try` | the packages under [Try it](#try-it-fedora) |
+| `scripts/test` | both of the above, and `uv wayfire` |
 
 CI also runs these linters. Install them to see the same results locally: `shellcheck` (0.11.0), `actionlint` (1.7.12), `cargo-deny`, `zizmor` and `cargo-mutants`.
 

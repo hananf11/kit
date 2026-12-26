@@ -208,14 +208,14 @@ impl Demo {
         if self.locker.is_some() {
             return;
         }
-        // The lock command arrives as words in SMITHAY_DEMO_LOCK.
-        let words = std::env::var_os("SMITHAY_DEMO_LOCK")
+        // The lock command arrives as words in KIT_LOCK.
+        let words = std::env::var_os("KIT_LOCK")
             .map(|c| c.to_string_lossy().split_whitespace().map(String::from).collect::<Vec<_>>())
             .unwrap_or_else(|| vec!["swaylock".into(), "-c".into(), "221F2B".into()]);
         self.locker_started = Instant::now();
         match Command::new(&words[0]).args(&words[1..]).env_remove("DISPLAY").spawn() {
             Ok(child) => self.locker = Some(child),
-            Err(err) => eprintln!("smithay-demo: failed to start the lock screen: {err}"),
+            Err(err) => eprintln!("kit-compositor: failed to start the lock screen: {err}"),
         }
     }
 
@@ -224,7 +224,7 @@ impl Demo {
         let mut line = String::new();
         let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
         if std::io::BufReader::new(&stream).read_line(&mut line).is_ok() && line.trim() == "lock" {
-            eprintln!("smithay-demo: lock requested by command");
+            eprintln!("kit-compositor: lock requested by command");
             if !self.locked {
                 self.start_locker();
             }
@@ -246,12 +246,12 @@ impl Demo {
         if self.locked {
             // The session stays locked and blank until a new lock screen takes over.
             if self.locker.is_none() && self.locker_started.elapsed() > Duration::from_secs(2) {
-                eprintln!("smithay-demo: lock screen is gone, starting another");
+                eprintln!("kit-compositor: lock screen is gone, starting another");
                 self.lock_surfaces.clear();
                 self.start_locker();
             }
         } else if self.idle_limit.is_some_and(|limit| self.last_input.elapsed() >= limit) {
-            eprintln!("smithay-demo: idle, locking");
+            eprintln!("kit-compositor: idle, locking");
             self.last_input = Instant::now();
             self.start_locker();
         }
@@ -282,7 +282,7 @@ impl Demo {
             w.frame = want;
             if !dragging && w.logged != want {
                 w.logged = want;
-                eprintln!("smithay-demo: window at {fx},{fy} size {fw}x{fh}");
+                eprintln!("kit-compositor: window at {fx},{fy} size {fw}x{fh}");
             }
             let size = (fw - 2 * BORDER, fh - TITLE - BORDER);
             let top_level = w.window.toplevel().unwrap();
@@ -305,12 +305,12 @@ impl Demo {
             self.windows.last().map(|w| w.window.toplevel().unwrap().wl_surface().clone())
         };
         let kb = self.seat.get_keyboard().unwrap();
-        eprintln!("smithay-demo: keyboard focus -> {}", if self.locked { "lock surface" } else if surface.is_some() { "window" } else { "none" });
+        eprintln!("kit-compositor: keyboard focus -> {}", if self.locked { "lock surface" } else if surface.is_some() { "window" } else { "none" });
         kb.set_focus(self, surface, SERIAL_COUNTER.next_serial());
     }
 
     fn act(&mut self, a: Action) {
-        eprintln!("smithay-demo: action {}", match a {
+        eprintln!("kit-compositor: action {}", match a {
             Action::SnapLeft => "snap-left", Action::SnapRight => "snap-right",
             Action::Spawn => "spawn", Action::Close => "close", Action::Lock => "lock", Action::Settings => "settings", Action::Quit => "quit", Action::Vt(_) => "switch console",
         });
@@ -324,10 +324,10 @@ impl Demo {
             (Action::Lock, _) => self.start_locker(),
             (Action::Quit, _) => self.signal.stop(),
             (Action::Settings, _) => {
-                let command = std::env::var("SMITHAY_DEMO_SETTINGS").unwrap_or_else(|_| "kit open settings".into());
+                let command = std::env::var("KIT_SETTINGS").unwrap_or_else(|_| "kit open settings".into());
                 let words: Vec<&str> = command.split_whitespace().collect();
                 if let Err(err) = Command::new(words[0]).args(&words[1..]).env_remove("DISPLAY").spawn() {
-                    eprintln!("smithay-demo: failed to open settings: {err}");
+                    eprintln!("kit-compositor: failed to open settings: {err}");
                 }
             }
             _ => {}
@@ -365,7 +365,7 @@ impl Demo {
         if on_popup || on_layer { return; }
         for root in roots {
             for (popup, _) in PopupManager::popups_for_surface(&root) {
-                eprintln!("smithay-demo: popup dismissed (outside click)");
+                eprintln!("kit-compositor: popup dismissed (outside click)");
                 let _ = PopupManager::dismiss_popup(&root, &popup);
             }
         }
@@ -424,7 +424,7 @@ impl Demo {
         let p: Point<f64, Logical> = (p.x.clamp(0.0, size.w as f64 - 1.0), p.y.clamp(0.0, size.h as f64 - 1.0)).into();
         self.pos = p;
         self.cursor_seen = true;
-        if self.log_ptr { eprintln!("smithay-demo: pointer at {:.0},{:.0}", p.x, p.y); }
+        if self.log_ptr { eprintln!("kit-compositor: pointer at {:.0},{:.0}", p.x, p.y); }
         if let Some(g) = &self.grab {
             let (dx, dy) = ((p.x - g.start.x).round() as i32, (p.y - g.start.y).round() as i32);
             let f = g.frame;
@@ -465,7 +465,7 @@ impl Demo {
                 if i + 1 != self.windows.len() {
                     let w = self.windows.remove(i);
                     self.windows.push(w);
-                    eprintln!("smithay-demo: click focus window {i} raised");
+                    eprintln!("kit-compositor: click focus window {i} raised");
                     self.layout();
                 }
                 let frame = self.windows.last().unwrap().frame;
@@ -475,7 +475,7 @@ impl Demo {
                     Zone::Client => None,
                 };
                 if let Some(kind) = kind {
-                    eprintln!("smithay-demo: grab {}", if matches!(kind, GrabKind::Move) { "move" } else { "resize" });
+                    eprintln!("kit-compositor: grab {}", if matches!(kind, GrabKind::Move) { "move" } else { "resize" });
                     self.cursor_resize = !matches!(kind, GrabKind::Move);
                     self.grab = Some(Grab { kind, start: p, frame });
                     // The client loses pointer focus for the duration of the grab.
@@ -488,12 +488,12 @@ impl Demo {
         }
         if state == ButtonState::Released && self.grab.is_some() {
             self.grab = None;
-            eprintln!("smithay-demo: grab end");
+            eprintln!("kit-compositor: grab end");
             self.layout(); // logs the committed geometry
             self.pointer_motion(p, time);
             return;
         }
-        if self.log_ptr { eprintln!("smithay-demo: button {button:#x} {}", if state == ButtonState::Pressed { "down" } else { "up" }); }
+        if self.log_ptr { eprintln!("kit-compositor: button {button:#x} {}", if state == ButtonState::Pressed { "down" } else { "up" }); }
         let ptr = self.seat.get_pointer().unwrap();
         ptr.button(self, &ButtonEvent { serial: SERIAL_COUNTER.next_serial(), time, button, state });
         ptr.frame(self);
@@ -683,7 +683,7 @@ impl CompositorHandler for Demo {
         if let Some(PopupKind::Xdg(popup)) = self.popups.find_popup(surface) {
             if !popup.is_initial_configure_sent() {
                 let g = popup.with_pending_state(|s| s.geometry);
-                eprintln!("smithay-demo: popup mapped at {},{} size {}x{} (relative to parent)", g.loc.x, g.loc.y, g.size.w, g.size.h);
+                eprintln!("kit-compositor: popup mapped at {},{} size {}x{} (relative to parent)", g.loc.x, g.loc.y, g.size.w, g.size.h);
                 popup.send_configure().ok();
             }
         }
@@ -730,7 +730,7 @@ impl XdgShellHandler for Demo {
         self.layout();
     }
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
-        eprintln!("smithay-demo: toplevel destroyed");
+        eprintln!("kit-compositor: toplevel destroyed");
         if let Some(i) = self.windows.iter().position(|w| w.window.toplevel() == Some(&surface)) {
             let w = self.windows.remove(i);
             self.foreign.remove_toplevel(&w.foreign);
@@ -742,7 +742,7 @@ impl XdgShellHandler for Demo {
     fn new_popup(&mut self, surface: PopupSurface, _: PositionerState) {
         self.unconstrain_popup(&surface);
         if let Err(e) = self.popups.track_popup(PopupKind::Xdg(surface)) {
-            eprintln!("smithay-demo: failed to track popup: {e}");
+            eprintln!("kit-compositor: failed to track popup: {e}");
         }
     }
     fn reposition_request(&mut self, surface: PopupSurface, positioner: PositionerState, token: u32) {
@@ -753,12 +753,12 @@ impl XdgShellHandler for Demo {
         self.unconstrain_popup(&surface);
         surface.send_repositioned(token);
     }
-    fn popup_destroyed(&mut self, _: PopupSurface) { eprintln!("smithay-demo: popup destroyed"); }
+    fn popup_destroyed(&mut self, _: PopupSurface) { eprintln!("kit-compositor: popup destroyed"); }
     fn grab(&mut self, surface: PopupSurface, seat: wl_seat::WlSeat, serial: Serial) {
         let Some(seat) = Seat::<Demo>::from_resource(&seat) else { return };
         let kind = PopupKind::Xdg(surface);
         let Ok(root) = find_popup_root_surface(&kind) else { return };
-        eprintln!("smithay-demo: popup grab requested");
+        eprintln!("kit-compositor: popup grab requested");
         let Ok(mut grab) = self.popups.grab_popup::<Demo>(root, kind, &seat, serial) else { return };
         if let Some(kb) = seat.get_keyboard() {
             if kb.is_grabbed() && !(kb.has_grab(serial) || kb.has_grab(grab.previous_serial().unwrap_or(serial))) {
@@ -791,7 +791,7 @@ impl XdgDecorationHandler for Demo {
 impl WlrLayerShellHandler for Demo {
     fn shell_state(&mut self) -> &mut WlrLayerShellState { &mut self.layer_state }
     fn new_layer_surface(&mut self, s: WlrLayerSurface, _: Option<WlOutput>, _: Layer, ns: String) {
-        eprintln!("smithay-demo: layer surface mapped ns={ns}");
+        eprintln!("kit-compositor: layer surface mapped ns={ns}");
         layer_map_for_output(&self.output).map_layer(&LayerSurface::new(s, ns)).unwrap();
     }
     fn layer_destroyed(&mut self, s: WlrLayerSurface) {
@@ -810,13 +810,13 @@ impl ForeignToplevelListHandler for Demo {
 impl SessionLockHandler for Demo {
     fn lock_state(&mut self) -> &mut SessionLockManagerState { &mut self.lock_state }
     fn lock(&mut self, confirmation: SessionLocker) {
-        eprintln!("smithay-demo: session locked");
+        eprintln!("kit-compositor: session locked");
         self.locked = true;
         confirmation.lock();
         self.focus_top();
     }
     fn unlock(&mut self) {
-        eprintln!("smithay-demo: session unlocked");
+        eprintln!("kit-compositor: session unlocked");
         self.locked = false;
         self.lock_surfaces.clear();
         self.last_input = Instant::now();
@@ -833,7 +833,7 @@ impl SessionLockHandler for Demo {
 
 impl IdleInhibitHandler for Demo {
     fn inhibit(&mut self, surface: WlSurface) {
-        eprintln!("smithay-demo: idle inhibited");
+        eprintln!("kit-compositor: idle inhibited");
         self.inhibitors.push(surface);
     }
     fn uninhibit(&mut self, surface: WlSurface) {
@@ -968,7 +968,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             make_cursor(17, 17, CURSOR_RESIZE, |x, y| ((x - 8.5).abs() < 1.6 && (y - 8.5).abs() < 8.0) || ((y - 8.5).abs() < 1.6 && (x - 8.5).abs() < 8.0)),
         ],
         grab: None,
-        log_ptr: std::env::var_os("SMITHAY_DEMO_LOG_POINTER").is_some(),
+        log_ptr: std::env::var_os("KIT_LOG_POINTER").is_some(),
         idle_limit: match std::env::var("KIT_IDLE_LOCK_SECS").ok().and_then(|v| v.parse().ok()) {
             Some(0) => None,
             secs => Some(Duration::from_secs(secs.unwrap_or(300))),
@@ -1070,7 +1070,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }).unwrap_or(false)
                         });
                         if done {
-                            eprintln!("smithay-demo: screencopy frame done");
+                            eprintln!("kit-compositor: screencopy frame done");
                             frame.success(Transform::Normal, None, s.start.elapsed());
                         } else {
                             frame.fail(CaptureFailureReason::BufferConstraints);
@@ -1088,12 +1088,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     unsafe { std::env::set_var("WAYLAND_DISPLAY", &socket) };
-    eprintln!("smithay-demo: listening on {}", socket.to_string_lossy());
+    eprintln!("kit-compositor: listening on {}", socket.to_string_lossy());
     // scripts/try hands us the shell to start now that the socket is live. Spawn, don't wait: it
     // must run beside the event loop, and it dies with the socket when the compositor stops.
-    if let Some(shell) = std::env::var_os("SMITHAY_DEMO_SHELL") {
+    if let Some(shell) = std::env::var_os("KIT_SHELL") {
         if let Err(err) = Command::new(shell).spawn() {
-            eprintln!("smithay-demo: failed to start shell: {err}");
+            eprintln!("kit-compositor: failed to start shell: {err}");
         }
     }
     event_loop.run(None, &mut state, |_| {})?;

@@ -1,7 +1,7 @@
-# Proof-of-concept Kit compositor on Smithay (winit backend, runs nested in another compositor).
+# Kit's compositor, built on Smithay. Runs in a window, or drives a real screen.
 # Pinned: smithay git rev 8a27023 (the rev niri 26.04 uses). Everything else is smithay's own stack.
 [package]
-name = "smithay-demo"
+name = "kit-compositor"
 version = "0.1.0"
 edition = "2024"
 publish = false

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs a Kit demo inside a container, in a window on the host Wayland desktop.
+# Runs the Kit desktop inside a container, in a window on the host Wayland desktop.
 #
 # Builds on the host (fast, cached), then runs the prebuilt binary inside the container — the
 # container only supplies runtime libraries (quickshell, Qt, kitty, dbus), it never compiles. That
@@ -7,7 +7,7 @@
 # toolchain differs from the host's, so compiling inside it would force a full rebuild; KIT_TRY_
 # SKIP_BUILD (set below) stops scripts/try from doing that.
 #
-# Usage: scripts/try-podman [name]        (default: smithay)
+# Usage: scripts/try-podman
 #   PODMAN=docker        use docker instead of podman
 #   KIT_DEMO_REBUILD=1   force a rebuild of the kit-demo image
 #   KIT_DEMO_GPU=1       pass /dev/dri through for hardware rendering (default: software)
@@ -18,7 +18,6 @@ cd "$(dirname "$0")/.."
 
 engine=${PODMAN:-podman}
 image=kit-demo
-name=${1:-smithay}
 
 : "${WAYLAND_DISPLAY:?needs a Wayland session}"
 case $WAYLAND_DISPLAY in
@@ -27,9 +26,9 @@ case $WAYLAND_DISPLAY in
 esac
 [ -S "$socket" ] || { echo "no Wayland socket at $socket" >&2; exit 1; }
 
-# Build on the host and prepare the trial dir (theme, wallpaper, start-shell, config). The
-# container reuses this build, so it never recompiles.
-KIT_TRY_CONFIG_ONLY=1 scripts/try "$name" >/dev/null
+# Build on the host and prepare the trial dir (theme, wallpaper, start-shell). The container
+# reuses this build, so it never recompiles.
+KIT_TRY_BUILD_ONLY=1 scripts/try
 
 if [ -n "${KIT_DEMO_REBUILD:-}" ] || ! "$engine" image inspect "$image" >/dev/null 2>&1; then
   "$engine" build -t "$image" -f Containerfile .
@@ -82,5 +81,5 @@ else
 fi
 
 # KIT_TRY_SKIP_BUILD makes scripts/try reuse the host build instead of recompiling.
-# shellcheck disable=SC2016 # $HOME and $1 expand inside the container's shell, not the host's
-exec "$engine" run "${args[@]}" "$image" sh -c 'mkdir -p "$HOME"; exec scripts/try "$1"' sh "$name"
+# shellcheck disable=SC2016 # $HOME expands inside the container's shell, not the host's
+exec "$engine" run "${args[@]}" "$image" sh -c 'mkdir -p "$HOME"; exec scripts/try'

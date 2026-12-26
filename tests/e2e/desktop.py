@@ -79,7 +79,7 @@ class Desktop:
         )
         wait("the outer screen", lambda: (self.run_dir / "wayland-1").exists())
         self._spawn(
-            [str(REPO / "scripts/try"), "smithay"],
+            [str(REPO / "scripts/try")],
             "try.log",
             WAYLAND_DISPLAY="wayland-1",
             KIT_TRY_DIR=str(self.dir / "trial"),

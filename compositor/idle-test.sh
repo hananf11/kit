@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Auto-lock checks in an invisible wayfire. Needs the same /tmp/kitdeps key tools as test.sh.
 set -euo pipefail
-repo=$(cd "$(dirname "$0")/../.." && pwd)
+repo=$(cd "$(dirname "$0")/.." && pwd)
 dir=/tmp/kitdeps/idle-test
 rm -rf "$dir"
-rm -f "$repo/target/try/smithay/compositor.log"
+rm -f "$repo/target/try/kit/compositor.log"
 mkdir -p "$dir/run" "$dir/home"
 chmod 700 "$dir/run"
 printf '[core]\nplugins = ipc stipc autostart place\nxwayland = false\n[autostart]\nautostart_wf_shell = false\n[output:HEADLESS-1]\nmode = 1280x800\n' >"$dir/outer.ini"
@@ -15,9 +15,9 @@ outer=$!
 demo=""
 trap 'kill $demo "$outer" 2>/dev/null || true' EXIT
 for _ in $(seq 50); do [ -S "$dir/run/wayland-1" ] && break; sleep 0.2; done
-(cd "$repo" && "${clean[@]}" WAYLAND_DISPLAY=wayland-1 KIT_IDLE_LOCK_SECS=12 timeout 180 scripts/try smithay) >"$dir/try.log" 2>&1 &
+(cd "$repo" && "${clean[@]}" WAYLAND_DISPLAY=wayland-1 KIT_IDLE_LOCK_SECS=12 timeout 180 scripts/try) >"$dir/try.log" 2>&1 &
 demo=$!
-log=$repo/target/try/smithay/compositor.log
+log=$repo/target/try/kit/compositor.log
 ipc=$dir/run/wayfire-wayland-1-.socket
 fail=0
 check() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; fail=1; fi; }
