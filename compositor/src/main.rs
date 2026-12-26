@@ -8,7 +8,8 @@ use std::{ffi::OsString, process::{Child, Command}, sync::Arc, time::{Duration, 
 use smithay::{
     backend::{
         input::{
-            AbsolutePositionEvent, ButtonState, Event, InputEvent, KeyState, KeyboardKeyEvent, PointerButtonEvent,
+            AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, InputBackend, InputEvent, KeyState,
+            KeyboardKeyEvent, PointerAxisEvent, PointerButtonEvent,
         },
         renderer::{
             damage::OutputDamageTracker,
@@ -22,7 +23,7 @@ use smithay::{
             ExportMem, ImportAll, ImportMem,
             utils::on_commit_buffer_handler,
         },
-        winit::{self, WinitEvent},
+        winit::{self, WinitEvent, WinitInput},
         allocator::Fourcc,
     },
     delegate_dispatch2,
@@ -35,7 +36,7 @@ use smithay::{
         Seat, SeatHandler, SeatState,
         dnd::{DnDGrab, DndGrabHandler, GrabType, Source},
         keyboard::{FilterResult, keysyms},
-        pointer::{ButtonEvent, CursorImageStatus, Focus, MotionEvent},
+        pointer::{AxisFrame, ButtonEvent, CursorImageStatus, Focus, MotionEvent},
     },
     output::{Mode as OutMode, Output, PhysicalProperties, Subpixel},
     reexports::{
@@ -452,6 +453,30 @@ impl Demo {
         let focus = if self.grab.is_some() { None } else { self.focus_under(p) };
         let ptr = self.seat.get_pointer().unwrap();
         ptr.motion(self, focus, &MotionEvent { location: p, serial: SERIAL_COUNTER.next_serial(), time });
+        ptr.frame(self);
+    }
+
+    /// Scrolling, from a wheel or a touchpad.
+    fn pointer_axis<B: InputBackend>(&mut self, event: B::PointerAxisEvent) {
+        self.last_input = Instant::now();
+        let source = event.source();
+        let mut frame = AxisFrame::new(Event::time(&event)).source(source);
+        for axis in [Axis::Horizontal, Axis::Vertical] {
+            // Wheels report clicks (120 each), touchpads a distance.
+            let clicks = event.amount_v120(axis);
+            let amount = event.amount(axis).unwrap_or_else(|| clicks.unwrap_or(0.0) * 15.0 / 120.0);
+            if amount != 0.0 {
+                frame = frame.value(axis, amount);
+                if let Some(clicks) = clicks {
+                    frame = frame.v120(axis, clicks as i32);
+                }
+            } else if source == AxisSource::Finger {
+                frame = frame.stop(axis);
+            }
+        }
+        if self.log_ptr { eprintln!("kit-compositor: scroll {:?}", frame.axis); }
+        let ptr = self.seat.get_pointer().unwrap();
+        ptr.axis(self, frame);
         ptr.frame(self);
     }
 
@@ -1030,6 +1055,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let sz = s.output.current_mode().unwrap().size;
                 s.pointer_motion((event.x_transformed(sz.w), event.y_transformed(sz.h)).into(), Event::time(&event));
             }
+            WinitEvent::Input(InputEvent::PointerAxis { event }) => s.pointer_axis::<WinitInput>(event),
             WinitEvent::Input(InputEvent::PointerButton { event }) => {
                 s.pointer_button(event.button_code(), event.state(), Event::time(&event));
             }

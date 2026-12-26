@@ -20,9 +20,15 @@ FloatingWindow {
     property var themes: []
     property var options: ({})
     property string status: ""
+    // The file setting whose pictures are being chosen, if any.
+    property var picking: null
     property bool failed: false
     readonly property bool busy: change.running
 
+    // A file setting's value is a full path once chosen, and the part's own file name before.
+    function current(setting) {
+        return setting.value.startsWith("/") ? setting.value : setting["default-path"];
+    }
     function refresh() {
         readSettings.running = true;
         readThemes.running = true;
@@ -108,7 +114,48 @@ FloatingWindow {
         }
     }
 
+    component Thumbnail: Rectangle {
+        id: thumbnail
+        property string path: ""
+        property bool selected: false
+        signal picked
+        radius: Theme.radius
+        color: Theme.surface
+        Label {
+            anchors.centerIn: parent
+            visible: image.status === Image.Error
+            text: "Cannot show this one"
+            color: Theme.muted
+        }
+        Image {
+            id: image
+            anchors.fill: parent
+            anchors.margins: 3
+            // Decoded small and off the drawing thread: wallpapers are often 4K or larger.
+            source: thumbnail.path ? "file://" + encodeURI(thumbnail.path).replace(/#/g, "%23") : ""
+            sourceSize.width: 320
+            asynchronous: true
+            fillMode: Image.PreserveAspectCrop
+            clip: true
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            color: "transparent"
+            border.width: thumbnail.selected || pointer.containsMouse ? 3 : 0
+            border.color: thumbnail.selected ? Theme.accent : Theme.muted
+        }
+        MouseArea {
+            id: pointer
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: thumbnail.picked()
+        }
+    }
+
     Flickable {
+        visible: !root.picking
         anchors.fill: parent
         anchors.margins: 3 * Theme.space
         anchors.bottomMargin: footer.height + 2 * Theme.space
@@ -176,11 +223,11 @@ FloatingWindow {
 
                     Process {
                         running: row.modelData.type === "file"
-                        command: [root.kit, "options", row.modelData.part, row.modelData.key]
+                        command: [root.kit, "options", row.modelData.part, row.modelData.key, "--json"]
                         stdout: StdioCollector {
                             onStreamFinished: {
                                 const all = Object.assign({}, root.options);
-                                all[row.name] = text.split("\n").filter(line => line.length > 0);
+                                all[row.name] = text.length > 0 ? JSON.parse(text) : [];
                                 root.options = all;
                             }
                         }
@@ -220,13 +267,18 @@ FloatingWindow {
                                 row.set(Math.min(row.modelData.max, row.modelData.value + 5))
                         }
 
-                        Repeater {
-                            model: row.modelData.type === "file" ? (root.options[row.name] ?? []) : []
+                        Column {
+                            visible: row.modelData.type === "file"
+                            spacing: Theme.space
+                            Thumbnail {
+                                width: 240
+                                height: 150
+                                path: row.modelData.type === "file" ? root.current(row.modelData) : ""
+                                onPicked: root.picking = row.modelData
+                            }
                             Choice {
-                                required property string modelData
-                                text: modelData
-                                selected: row.modelData.value.indexOf("/" + modelData + ".") >= 0
-                                onPicked: row.set(modelData)
+                                text: "Choose picture\u2026"
+                                onPicked: root.picking = row.modelData
                             }
                         }
 
@@ -248,10 +300,91 @@ FloatingWindow {
                         }
 
                         Choice {
+                            visible: row.modelData.type !== "file"
                             text: "Default"
                             onPicked: root.run(["reset", row.modelData.part, row.modelData.key], row.modelData.label.toLowerCase())
                         }
                     }
+                }
+            }
+        }
+    }
+
+    Item {
+        visible: root.picking !== null
+        anchors.fill: parent
+        anchors.margins: 3 * Theme.space
+        anchors.bottomMargin: footer.height + 2 * Theme.space
+        focus: visible
+        Keys.onEscapePressed: root.picking = null
+
+        Row {
+            id: heading
+            spacing: 2 * Theme.space
+            Choice {
+                text: "\u2190 Back"
+                onPicked: root.picking = null
+            }
+            Label {
+                height: 2 * Theme.space + implicitHeight
+                verticalAlignment: Text.AlignVCenter
+                text: root.picking ? root.picking.label : ""
+                font.pixelSize: Theme.fontSize * 1.4
+                font.weight: Font.Bold
+            }
+        }
+
+        // A grid view only loads the pictures on screen.
+        GridView {
+            id: grid
+            anchors.top: heading.bottom
+            anchors.topMargin: 2 * Theme.space
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            readonly property int columns: Math.max(1, Math.floor(width / 190))
+            cellWidth: width / columns
+            cellHeight: cellWidth * 0.62 + Theme.fontSize * 2.2
+            model: {
+                const setting = root.picking;
+                if (!setting)
+                    return [];
+                const own = {
+                    name: "Default",
+                    path: setting["default-path"]
+                };
+                return [own].concat(root.options[setting.part + " " + setting.key] ?? []);
+            }
+            delegate: Item {
+                id: cell
+                required property var modelData
+                required property int index
+                width: grid.cellWidth
+                height: grid.cellHeight
+                Thumbnail {
+                    id: picture
+                    width: parent.width - Theme.space
+                    height: grid.cellWidth * 0.62
+                    path: cell.modelData.path
+                    selected: root.picking !== null && root.current(root.picking) === cell.modelData.path
+                    onPicked: {
+                        const setting = root.picking;
+                        const what = setting.label.toLowerCase();
+                        root.run(cell.index === 0 ? ["reset", setting.part, setting.key] : ["set", setting.part, setting.key, cell.modelData.path], what);
+                        root.picking = null;
+                    }
+                }
+                Label {
+                    anchors.top: picture.bottom
+                    anchors.topMargin: 2
+                    width: picture.width
+                    elide: Text.ElideRight
+                    horizontalAlignment: Text.AlignHCenter
+                    color: Theme.muted
+                    // The file name without its folder, as words.
+                    text: cell.modelData.name.split("/").pop().replace(/[_-]+/g, " ")
                 }
             }
         }

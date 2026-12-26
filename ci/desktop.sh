@@ -16,7 +16,7 @@ if [ "$step" != test ]; then
 dnf install -y -q --setopt=install_weak_deps=False \
   git cargo rust gcc pkgconf-pkg-config \
   libinput-devel libseat-devel mesa-libgbm-devel libdrm-devel systemd-devel libxkbcommon-devel \
-  wayfire quickshell kitty grim ImageMagick dbus-daemon procps-ng uv python3 util-linux shadow-utils \
+  wayfire sway bubblewrap quickshell kitty grim ImageMagick dbus-daemon procps-ng uv python3 util-linux shadow-utils \
   mesa-dri-drivers mesa-libEGL mesa-libGL libglvnd-egl libwayland-client libwayland-egl \
   google-noto-sans-fonts
 fi

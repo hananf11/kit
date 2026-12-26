@@ -1,5 +1,6 @@
 """A whole Kit desktop on an invisible screen. Nothing here can see or touch the real one."""
 
+import itertools
 import json
 import os
 import shutil
@@ -21,6 +22,56 @@ autostart_wf_shell = false
 [output:HEADLESS-1]
 mode = 1280x800
 """
+
+
+def scroll_wheel(display, notches):
+    """The wheel of a virtual mouse on the outer screen, spoken in the raw Wayland protocol."""
+
+    def string(text):
+        raw = text.encode() + b"\0"
+        return struct.pack("<I", len(raw)) + raw + b"\0" * (-len(raw) % 4)
+
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.connect(str(display))
+
+        def send(obj, opcode, payload=b""):
+            sock.sendall(struct.pack("<II", obj, (8 + len(payload)) << 16 | opcode) + payload)
+
+        # New objects must be numbered in order; 1 is the display.
+        ids = itertools.count(2)
+
+        def events():
+            """Sends a sync and yields what arrives before its answer."""
+            done = next(ids)
+            send(1, 0, struct.pack("<I", done))
+            while True:
+                obj, word = struct.unpack("<II", sock.recv(8, socket.MSG_WAITALL))
+                body = sock.recv((word >> 16) - 8, socket.MSG_WAITALL) if word >> 16 > 8 else b""
+                if obj == done:
+                    return
+                yield obj, word & 0xFFFF, body
+
+        registry = next(ids)
+        send(1, 1, struct.pack("<I", registry))
+        wanted = "zwlr_virtual_pointer_manager_v1"
+        name = None
+        for obj, opcode, body in events():
+            if obj == registry and opcode == 0:
+                number, length = struct.unpack_from("<II", body)
+                if body[8 : 8 + length - 1].decode() == wanted:
+                    name = number
+        assert name is not None, "the outer screen has no virtual pointer"
+        manager = next(ids)
+        send(registry, 0, struct.pack("<I", name) + string(wanted) + struct.pack("<II", 1, manager))
+        pointer = next(ids)
+        send(manager, 0, struct.pack("<II", 0, pointer))  # on the default seat
+        step = 1 if notches > 0 else -1
+        for _ in range(abs(notches)):
+            send(pointer, 5, struct.pack("<I", 0))  # it is a wheel
+            send(pointer, 7, struct.pack("<IIii", 0, 0, step * 15 * 256, step))  # one notch, vertical
+            send(pointer, 4)
+            list(events())
+            time.sleep(0.03)
 
 
 def wait(what, condition, seconds=30):
@@ -215,6 +266,48 @@ class Desktop:
             check=True,
             timeout=20,
         )
+
+    def move(self, x, y):
+        # The first motion after entering a window only says where the pointer is, so move twice.
+        for point in (x - 4, y - 4), (x, y):
+            self._call("stipc/move_cursor", {"x": point[0], "y": point[1]})
+            time.sleep(0.1)
+
+    def click(self, x, y):
+        self.move(x, y)
+        for mode in ("press", "release"):
+            self._call("stipc/feed_button", {"combo": "BTN_LEFT", "mode": mode})
+            time.sleep(0.1)
+
+    def scroll(self, notches):
+        """Turns a mouse wheel where the pointer is; positive scrolls down."""
+        scroll_wheel(self.run_dir / "wayland-1", notches)
+        time.sleep(0.5)
+
+    def kit_trial(self, *args):
+        """`kit` against the desktop's own data, as its settings window runs it."""
+        trial = self.dir / "trial"
+        subprocess.run(
+            [str(REPO / "target/debug/kit"), *args],
+            env=self.env | {"XDG_DATA_HOME": str(trial / "data"), "XDG_CONFIG_HOME": str(trial / "config")},
+            check=True,
+            timeout=60,
+        )
+
+    def find(self, colour, region):
+        """The middle of a patch of this colour in the region, if a decent size of it shows."""
+        width, height, left, top = (int(n) for n in region.replace("x", "+").split("+"))
+        mask = ["-crop", region, "+repage", "-fill", "black", "+opaque", colour, "-fill", "white", "-opaque", colour]
+        if self.pixels(colour, region) < 3000:
+            return None
+        box = subprocess.run(
+            ["magick", str(self.screenshot()), *mask, "-format", "%@", "info:"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        w, h, x, y = (int(n) for n in box.replace("x", "+").split("+"))
+        return left + x + w // 2, top + y + h // 2
 
     def crash_lock_screen(self):
         subprocess.run(["pkill", "-KILL", "-f", f"quickshell -p {self.run_dir}/kit-lock"], check=True)

@@ -139,6 +139,7 @@ pub fn start(event_loop: &mut EventLoop<'static, Demo>, state: &mut Demo) -> Res
             let to = s.pos + event.delta();
             s.pointer_motion(to, Event::time(&event));
         }
+        InputEvent::PointerAxis { event } => s.pointer_axis::<LibinputInputBackend>(event),
         InputEvent::PointerButton { event } => s.pointer_button(event.button_code(), event.state(), Event::time(&event)),
         _ => {}
     })?;

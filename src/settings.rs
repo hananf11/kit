@@ -254,6 +254,9 @@ pub fn list(store: &Store, only: Option<&str>, as_json: bool) -> Result<()> {
                 item["part"] = json!(part);
                 item["key"] = json!(key);
                 item["value"] = value;
+                if let Kind::File { default, .. } = &setting.kind {
+                    item["default-path"] = json!(store.part_dir(part)?.join(default));
+                }
                 items.push(item);
             } else {
                 let expected = setting.expected();
@@ -272,7 +275,7 @@ pub fn list(store: &Store, only: Option<&str>, as_json: bool) -> Result<()> {
 }
 
 /// Lists what a file, choice or bool setting can be set to.
-pub fn options(store: &Store, part: &str, key: &str) -> Result<()> {
+pub fn options(store: &Store, part: &str, key: &str, as_json: bool) -> Result<()> {
     let manifest = manifest(store, part)?;
     let names = match &find(&manifest, part, key)?.kind {
         Kind::Choice { options, .. } => options.clone(),
@@ -281,10 +284,25 @@ pub fn options(store: &Store, part: &str, key: &str) -> Result<()> {
             search: Some(folder),
             formats,
             ..
-        } => library(folder, formats)?.into_keys().collect(),
+        } => {
+            let files = library(folder, formats)?;
+            if as_json {
+                let items: Vec<Value> = files
+                    .iter()
+                    .map(|(name, path)| json!({ "name": name, "path": path }))
+                    .collect();
+                writeln!(std::io::stdout().lock(), "{}", Value::from(items))?;
+                return Ok(());
+            }
+            files.into_keys().collect()
+        }
         _ => bail!("{part} {key} has no list of options"),
     };
     let mut out = std::io::stdout().lock();
+    if as_json {
+        writeln!(out, "{}", json!(names))?;
+        return Ok(());
+    }
     for name in names {
         writeln!(out, "{name}")?;
     }

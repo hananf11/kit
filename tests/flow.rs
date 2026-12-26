@@ -189,6 +189,9 @@ fn file_options_list_the_users_pictures() {
     let listed = ok(home.path(), &["options", "wallpaper", "picture"]);
     assert!(listed.contains("trip/beach"), "{listed}");
     assert!(!listed.contains("notes"), "{listed}");
+    let json = ok(home.path(), &["options", "wallpaper", "picture", "--json"]);
+    let path = folder.join("beach.JPG");
+    assert!(json.contains(&path.display().to_string()), "{json}");
 }
 
 #[test]

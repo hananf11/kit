@@ -76,7 +76,13 @@ enum Command {
         json: bool,
     },
     /// List what a setting can be set to
-    Options { part: String, key: String },
+    Options {
+        part: String,
+        key: String,
+        /// Names with the files behind them, for a UI
+        #[arg(long)]
+        json: bool,
+    },
     /// Change a setting, if the shell still loads with it
     Set {
         part: String,
@@ -168,7 +174,7 @@ fn main() -> Result<()> {
         Command::Theme(ThemeCommand::Set { name }) => theme::set(&store, &name)?,
         Command::Theme(ThemeCommand::Import { file }) => theme::import(&store, &file)?,
         Command::Settings { part, json } => settings::list(&store, part.as_deref(), json)?,
-        Command::Options { part, key } => settings::options(&store, &part, &key)?,
+        Command::Options { part, key, json } => settings::options(&store, &part, &key, json)?,
         Command::Set { part, key, value } => settings::set(&store, &part, &key, &value)?,
         Command::Reset { part, key } => settings::reset(&store, &part, &key)?,
         Command::Safe => {
