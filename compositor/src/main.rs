@@ -1,6 +1,7 @@
 //! Proof-of-concept Kit compositor on Smithay (rev 8a27023), run nested via the winit backend.
 //! Floats windows centred, Alt+Left/Right snap, Alt+Enter kitty, Alt+Q close, compositor-drawn dusk
 //! title bars, wlr layer-shell, ext-foreign-toplevel-list and ext-session-lock.
+mod control;
 mod drm;
 
 use std::{ffi::OsString, process::{Child, Command}, sync::Arc, time::{Duration, Instant}};
@@ -74,7 +75,7 @@ use smithay::{
         },
         session_lock::{LockSurface, SessionLockHandler, SessionLockManagerState, SessionLocker},
         shell::{
-            wlr_layer::{Layer, LayerSurface as WlrLayerSurface, LayerSurfaceData, WlrLayerShellHandler, WlrLayerShellState},
+            wlr_layer::{KeyboardInteractivity, Layer, LayerSurface as WlrLayerSurface, LayerSurfaceData, WlrLayerShellHandler, WlrLayerShellState},
             xdg::{
                 PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
                 XdgToplevelSurfaceData,
@@ -149,9 +150,11 @@ fn zone_at(f: &Rectangle<i32, Logical>, p: Point<f64, Logical>) -> Zone {
 }
 
 #[derive(Clone, Copy)]
-enum Action { SnapLeft, SnapRight, Spawn, Close, Lock, Settings, Quit, Vt(i32) }
+enum Action { SnapLeft, SnapRight, Spawn, Close, Lock, Settings, Quit, Menu, Cycle, Workspace(usize), Move(usize), Vt(i32) }
 
 struct Win {
+    id: u32,
+    workspace: usize,
     window: Window,
     place: Place,
     foreign: ForeignToplevelHandle,
@@ -169,6 +172,10 @@ struct Demo {
     output: Output,
     popups: PopupManager,
     windows: Vec<Win>, // bottom to top; the last one is focused
+    workspace: usize,
+    next_id: u32,
+    watchers: Vec<std::os::unix::net::UnixStream>,
+    published: String,
     locked: bool,
     lock_surfaces: Vec<LockSurface>,
     compositor_state: CompositorState,
@@ -220,19 +227,6 @@ impl Demo {
         }
     }
 
-    fn command(&mut self, mut stream: std::os::unix::net::UnixStream) {
-        use std::io::{BufRead, Write};
-        let mut line = String::new();
-        let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
-        if std::io::BufReader::new(&stream).read_line(&mut line).is_ok() && line.trim() == "lock" {
-            eprintln!("kit-compositor: lock requested by command");
-            if !self.locked {
-                self.start_locker();
-            }
-            let _ = stream.write_all(b"ok\n");
-        }
-    }
-
     /// Runs twice a second: auto-lock, and a new lock screen if one dies while locked.
     fn tick(&mut self) {
         if let Some(child) = &mut self.locker {
@@ -267,7 +261,7 @@ impl Demo {
     /// Computes every window's frame from its placement, tells clients their size and focus.
     fn layout(&mut self) {
         let z = self.zone();
-        let top = self.windows.len().wrapping_sub(1);
+        let top = self.top();
         let dragging = self.grab.is_some();
         for (i, w) in self.windows.iter_mut().enumerate() {
             let (fx, fy, fw, fh) = match w.place {
@@ -291,19 +285,31 @@ impl Demo {
                 s.size = Some(size.into());
                 s.decoration_mode = Some(DecoMode::ServerSide);
             });
-            w.window.set_activated(i == top);
+            w.window.set_activated(Some(i) == top);
             if top_level.is_initial_configure_sent() {
                 top_level.send_pending_configure();
             }
         }
         self.focus_top();
+        self.publish();
+    }
+
+    /// A menu or prompt on top that asks for the whole keyboard.
+    fn keyboard_layer(&self) -> Option<WlSurface> {
+        let map = layer_map_for_output(&self.output);
+        let found = [Layer::Overlay, Layer::Top].into_iter().flat_map(|layer| map.layers_on(layer)).find(|l| {
+            l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive
+        });
+        found.map(|l| l.wl_surface().clone())
     }
 
     fn focus_top(&mut self) {
         let surface = if self.locked {
             self.lock_surfaces.last().map(|l| l.wl_surface().clone())
+        } else if let Some(layer) = self.keyboard_layer() {
+            Some(layer)
         } else {
-            self.windows.last().map(|w| w.window.toplevel().unwrap().wl_surface().clone())
+            self.top().and_then(|i| self.windows[i].window.toplevel()).map(|t| t.wl_surface().clone())
         };
         let kb = self.seat.get_keyboard().unwrap();
         eprintln!("kit-compositor: keyboard focus -> {}", if self.locked { "lock surface" } else if surface.is_some() { "window" } else { "none" });
@@ -313,9 +319,10 @@ impl Demo {
     fn act(&mut self, a: Action) {
         eprintln!("kit-compositor: action {}", match a {
             Action::SnapLeft => "snap-left", Action::SnapRight => "snap-right",
-            Action::Spawn => "spawn", Action::Close => "close", Action::Lock => "lock", Action::Settings => "settings", Action::Quit => "quit", Action::Vt(_) => "switch console",
+            Action::Menu => "menu", Action::Cycle => "next window", Action::Workspace(_) => "workspace", Action::Move(_) => "move to workspace", Action::Spawn => "spawn", Action::Close => "close", Action::Lock => "lock", Action::Settings => "settings", Action::Quit => "quit", Action::Vt(_) => "switch console",
         });
-        match (a, self.windows.last_mut()) {
+        let top = self.top();
+        match (a, top.map(|i| &mut self.windows[i])) {
             (Action::Spawn, _) => {
                 if let Err(err) = Command::new("kitty").env_remove("DISPLAY").spawn() {
                     eprintln!("kit-compositor: failed to start the terminal (kitty): {err}");
@@ -325,6 +332,10 @@ impl Demo {
             (Action::SnapRight, Some(w)) => w.place = Place::Right,
             (Action::Close, Some(w)) => w.window.toplevel().unwrap().send_close(),
             (Action::Lock, _) => self.start_locker(),
+            (Action::Menu, _) => self.toggle_menu(),
+            (Action::Cycle, _) => self.cycle(),
+            (Action::Workspace(n), _) => self.switch_workspace(n),
+            (Action::Move(n), _) => self.move_to_workspace(n),
             (Action::Quit, _) => self.signal.stop(),
             (Action::Settings, _) => {
                 let command = std::env::var("KIT_SETTINGS").unwrap_or_else(|_| "kit open settings".into());
@@ -339,7 +350,7 @@ impl Demo {
     }
 
     fn hit(&self, p: Point<f64, Logical>) -> Option<usize> {
-        (0..self.windows.len()).rev().find(|&i| {
+        (0..self.windows.len()).rev().filter(|&i| self.windows[i].workspace == self.workspace).find(|&i| {
             let f = self.windows[i].frame;
             p.x >= f.loc.x as f64 && p.y >= f.loc.y as f64 && p.x < (f.loc.x + f.size.w) as f64 && p.y < (f.loc.y + f.size.h) as f64
         })
@@ -407,7 +418,7 @@ impl Demo {
             return self.lock_surfaces.last().map(|l| (l.wl_surface().clone(), (0.0, 0.0).into()));
         }
         if let Some(f) = self.layer_focus(p) { return Some(f); }
-        for w in self.windows.iter().rev() {
+        for w in self.windows.iter().rev().filter(|w| w.workspace == self.workspace) {
             let cloc: Point<i32, Logical> = (w.frame.loc.x + BORDER, w.frame.loc.y + TITLE).into();
             if let Some((s, loc)) = w.window.surface_under(p - cloc.to_f64(), WindowSurfaceType::POPUP) {
                 return Some((s, (cloc + loc).to_f64()));
@@ -527,7 +538,7 @@ impl Demo {
     }
 
     fn title_bar(&mut self, i: usize) -> MemoryRenderBuffer {
-        let focused = i + 1 == self.windows.len();
+        let focused = Some(i) == self.top();
         let w = &mut self.windows[i];
         let key = (w.frame.size.w, focused);
         if let Some((b, k)) = &w.bar {
@@ -603,9 +614,13 @@ impl Demo {
             }
         };
         layers(&mut out, r, &[Layer::Overlay, Layer::Top], &self.output);
+        let top = self.top();
         for i in (0..self.windows.len()).rev() {
+            if self.windows[i].workspace != self.workspace {
+                continue;
+            }
             let bar = self.title_bar(i);
-            let focused = i + 1 == self.windows.len();
+            let focused = Some(i) == top;
             let w = &mut self.windows[i];
             let f = w.frame;
             let cloc: Point<i32, Logical> = (f.loc.x + BORDER, f.loc.y + TITLE).into();
@@ -651,6 +666,7 @@ impl Demo {
         self.last_input = Instant::now();
         let kb = self.seat.get_keyboard().unwrap();
         let real_screen = self.drm.is_some();
+        let workspace = self.workspace;
         let act = kb.input::<Action, _>(self, code, state, SERIAL_COUNTER.next_serial(), time, |_, mods, h| {
             if state != KeyState::Pressed { return FilterResult::Forward; }
             // Ctrl+Alt+F1..F12: always available, so there is a way out to a text console.
@@ -660,7 +676,17 @@ impl Demo {
             }
             if mods.ctrl && mods.alt && sym == keysyms::KEY_BackSpace { return FilterResult::Intercept(Action::Quit); }
             if !(if real_screen { mods.logo } else { mods.alt }) { return FilterResult::Forward; }
+            // Unshifted, so Shift+1 is still "1".
+            let key = h.raw_latin_sym_or_raw_current_sym().map_or(sym, |k| k.raw());
+            if (keysyms::KEY_1..=keysyms::KEY_9).contains(&key) {
+                let n = (key - keysyms::KEY_1) as usize;
+                return FilterResult::Intercept(if mods.shift { Action::Move(n) } else { Action::Workspace(n) });
+            }
             match h.modified_sym().raw() {
+                keysyms::KEY_space | keysyms::KEY_d => FilterResult::Intercept(Action::Menu),
+                keysyms::KEY_Tab => FilterResult::Intercept(Action::Cycle),
+                keysyms::KEY_Prior => FilterResult::Intercept(Action::Workspace(workspace.saturating_sub(1))),
+                keysyms::KEY_Next => FilterResult::Intercept(Action::Workspace(workspace + 1)),
                 keysyms::KEY_Left => FilterResult::Intercept(Action::SnapLeft),
                 keysyms::KEY_Right => FilterResult::Intercept(Action::SnapRight),
                 keysyms::KEY_Return => FilterResult::Intercept(Action::Spawn),
@@ -745,7 +771,10 @@ impl XdgShellHandler for Demo {
     fn xdg_shell_state(&mut self) -> &mut XdgShellState { &mut self.xdg_shell_state }
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         let foreign = self.foreign.new_toplevel::<Self>("", "");
+        self.next_id += 1;
         self.windows.push(Win {
+            id: self.next_id,
+            workspace: self.workspace,
             window: Window::new_wayland_window(surface),
             place: Place::Center,
             foreign,
@@ -764,8 +793,8 @@ impl XdgShellHandler for Demo {
         }
         self.layout();
     }
-    fn title_changed(&mut self, s: ToplevelSurface) { self.sync_foreign(&s); }
-    fn app_id_changed(&mut self, s: ToplevelSurface) { self.sync_foreign(&s); }
+    fn title_changed(&mut self, s: ToplevelSurface) { self.sync_foreign(&s); self.publish(); }
+    fn app_id_changed(&mut self, s: ToplevelSurface) { self.sync_foreign(&s); self.publish(); }
     fn new_popup(&mut self, surface: PopupSurface, _: PositionerState) {
         self.unconstrain_popup(&surface);
         if let Err(e) = self.popups.track_popup(PopupKind::Xdg(surface)) {
@@ -994,6 +1023,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // Resize: a plus, hotspot at its centre (8,8).
             make_cursor(17, 17, CURSOR_RESIZE, |x, y| ((x - 8.5).abs() < 1.6 && (y - 8.5).abs() < 8.0) || ((y - 8.5).abs() < 1.6 && (x - 8.5).abs() < 8.0)),
         ],
+        workspace: 0,
+        next_id: 1,
+        watchers: vec![],
+        published: String::new(),
         grab: None,
         log_ptr: std::env::var_os("KIT_LOG_POINTER").is_some(),
         idle_limit: match std::env::var("KIT_IDLE_LOCK_SECS").ok().and_then(|v| v.parse().ok()) {

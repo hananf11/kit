@@ -2,7 +2,7 @@
 
 A desktop made of parts you can fork and still update: its own Wayland compositor, built on [Smithay](https://github.com/Smithay/smithay), with the shell on [Quickshell](https://quickshell.org). "Kit" is a working name.
 
-**Early prototype.** It has a wallpaper, a top bar with a calendar, a lock screen, a settings window and floating windows. **It is not ready to use as your desktop**: see [Limits](#limits).
+**Early prototype.** It has a wallpaper, a top bar with workspaces and a calendar, a dock, an action menu, notifications, a lock screen, a settings window and floating windows. **It is not ready to use as your desktop**: see [Limits](#limits).
 
 ## Try it (Fedora)
 
@@ -15,6 +15,10 @@ scripts/try
 
 | Keys | Action |
 |---|---|
+| Alt+D (or Alt+Space), or `kit menu` | action menu: apps and actions |
+| Alt+1 to Alt+9 | switch workspace (Alt+Shift moves the window) |
+| Alt+PageUp, Alt+PageDown | previous, next workspace |
+| Alt+Tab | next window |
 | Alt+Enter | terminal |
 | Alt+Q | close the window |
 | Alt+Left, Alt+Right | snap |
@@ -119,8 +123,8 @@ A scan with no findings is not proof that code is harmless.
 - `kit run` detects crashes and load errors, not a frozen shell or a part that misbehaves.
 - The agent has no shell and can write only the draft, but it has network access, inherits your environment variables, and can read Pi's config (including credentials) and files outside your home directory. Read the diff before applying.
 - One update per part and per release. Updates that depend on each other, and parts added by a newer release, are not handled yet.
-- No app launcher, window switcher, notifications, maximise or fullscreen.
-- No scrolling, tap-to-click or display scaling.
+- No maximise or fullscreen, and no notification history.
+- No tap-to-click or display scaling.
 - No volume, brightness, network or battery controls.
 - On a real screen: one screen only, no sign-in entry, and no lock on suspend or lid close.
 - Kit's compositor has no `kit safe` shortcut yet, and X11 apps do not run.

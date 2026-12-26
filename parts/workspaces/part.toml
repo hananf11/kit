@@ -1,0 +1,5 @@
+version = "0.1.0"
+purpose = "Workspace indicator in the bar; click or scroll to switch."
+provides = "bar-widget"
+slot = "left"
+access = []

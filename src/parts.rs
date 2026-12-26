@@ -55,11 +55,58 @@ pub const BUILTINS: &[(&str, &[File])] = &[
             ("CHANGES.md", include_bytes!("../parts/settings/CHANGES.md")),
         ],
     ),
+    (
+        "workspaces",
+        &[
+            ("part.toml", include_bytes!("../parts/workspaces/part.toml")),
+            ("main.qml", include_bytes!("../parts/workspaces/main.qml")),
+            (
+                "CHANGES.md",
+                include_bytes!("../parts/workspaces/CHANGES.md"),
+            ),
+        ],
+    ),
+    (
+        "menu",
+        &[
+            ("part.toml", include_bytes!("../parts/menu/part.toml")),
+            ("main.qml", include_bytes!("../parts/menu/main.qml")),
+            ("CHANGES.md", include_bytes!("../parts/menu/CHANGES.md")),
+        ],
+    ),
+    (
+        "dock",
+        &[
+            ("part.toml", include_bytes!("../parts/dock/part.toml")),
+            ("main.qml", include_bytes!("../parts/dock/main.qml")),
+            ("CHANGES.md", include_bytes!("../parts/dock/CHANGES.md")),
+        ],
+    ),
+    (
+        "notifications",
+        &[
+            (
+                "part.toml",
+                include_bytes!("../parts/notifications/part.toml"),
+            ),
+            (
+                "main.qml",
+                include_bytes!("../parts/notifications/main.qml"),
+            ),
+            (
+                "CHANGES.md",
+                include_bytes!("../parts/notifications/CHANGES.md"),
+            ),
+        ],
+    ),
 ];
 
 #[derive(Deserialize)]
 pub struct Manifest {
     provides: String,
+    /// Where a bar widget sits: "left", "center" (the default) or "right".
+    #[serde(default)]
+    slot: String,
     #[serde(default)]
     pub settings: BTreeMap<String, Setting>,
 }
@@ -81,6 +128,20 @@ pub fn write_builtins(parts: &Path) -> Result<()> {
     Ok(())
 }
 
+/// QML that loads one part into the shell and reports it if it cannot.
+fn loader(name: &str, property: Option<String>) -> String {
+    format!(
+        r#"
+    Loader {{
+        Component.onCompleted: setSource("parts/{name}/main.qml", {{ {} }})
+        onStatusChanged: if (status === Loader.Error)
+            console.warn("KIT-PART-FAILED {name}")
+    }}
+"#,
+        property.unwrap_or_default()
+    )
+}
+
 /// Builds `out` as a runnable shell from a directory of parts.
 pub fn assemble(parts: &Path, values: &Values, theme: &Choice, out: &Path) -> Result<()> {
     copy_dir(parts, &out.join("parts"))?;
@@ -89,6 +150,7 @@ pub fn assemble(parts: &Path, values: &Values, theme: &Choice, out: &Path) -> Re
     let mut bar = None;
     let mut widgets = Vec::new();
     let mut background = String::new();
+    let mut panels = String::new();
     let mut names: Vec<_> = fs::read_dir(parts)?
         .map(|e| e.map(|e| e.file_name().to_string_lossy().into_owned()))
         .collect::<std::io::Result<_>>()?;
@@ -109,17 +171,10 @@ pub fn assemble(parts: &Path, values: &Values, theme: &Choice, out: &Path) -> Re
             "bar" if bar.is_none() => bar = Some((name, property)),
             "background" if background.is_empty() => {
                 picture = settings::file(&name, &manifest, values, &dir, "picture");
-                background = format!(
-                    r#"
-    Loader {{
-        Component.onCompleted: setSource("parts/{name}/main.qml", {{ {} }})
-        onStatusChanged: if (status === Loader.Error)
-            console.warn("KIT-PART-FAILED {name}")
-    }}
-"#,
-                    property.unwrap_or_default()
-                );
+                background = loader(&name, property);
             }
+            // Anything that draws its own windows: a dock, a menu, notifications.
+            "panel" => panels.push_str(&loader(&name, property)),
             // Installs from before themes moved into the core still have this part.
             "theme" => {}
             // A window of its own, opened with `kit open`; the shell does not load it.
@@ -142,8 +197,12 @@ ShellRoot {{
             )?,
             "bar-widget" => {
                 let settings = settings.unwrap_or_else(|| "null".to_owned());
+                let slot = match manifest.slot.as_str() {
+                    "left" | "right" => manifest.slot.as_str(),
+                    _ => "center",
+                };
                 widgets.push(format!(
-                    "{{ name: \"{name}\", url: Qt.resolvedUrl(\"parts/{name}/main.qml\"), settings: {settings} }}"
+                    "{{ name: \"{name}\", slot: \"{slot}\", url: Qt.resolvedUrl(\"parts/{name}/main.qml\"), settings: {settings} }}"
                 ));
             }
             other => bail!("{name}: unsupported or duplicate interface \"{other}\""),
@@ -167,7 +226,7 @@ ShellRoot {{
         r#"import Quickshell
 import QtQuick
 
-ShellRoot {{{background}
+ShellRoot {{{background}{panels}
     Loader {{
         Component.onCompleted: setSource("parts/{bar}/main.qml", {{ {} }})
         onStatusChanged: if (status === Loader.Error)

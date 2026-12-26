@@ -27,16 +27,19 @@ Scope {
             // The compositor's blur rule matches this name.
             WlrLayershell.namespace: "kit-bar"
 
-            Row {
-                anchors.centerIn: parent
+            component Slot: Row {
+                id: side
+                property string name
+                height: parent.height
                 spacing: Theme.space
 
                 Repeater {
-                    model: root.widgets
+                    model: root.widgets.filter(widget => (widget.slot ?? "center") === side.name)
 
                     Loader {
                         id: slot
                         required property var modelData
+                        anchors.verticalCenter: parent.verticalCenter
                         Component.onCompleted: setSource(modelData.url,
                             modelData.settings ? { settings: modelData.settings } : {})
                         // warn, not log: Quickshell hides console.log, and `kit run` reads this.
@@ -44,6 +47,21 @@ Scope {
                             console.warn("KIT-PART-FAILED " + slot.modelData.name)
                     }
                 }
+            }
+
+            Slot {
+                name: "left"
+                anchors.left: parent.left
+                anchors.leftMargin: Theme.space
+            }
+            Slot {
+                name: "center"
+                anchors.horizontalCenter: parent.horizontalCenter
+            }
+            Slot {
+                name: "right"
+                anchors.right: parent.right
+                anchors.rightMargin: Theme.space
             }
         }
     }

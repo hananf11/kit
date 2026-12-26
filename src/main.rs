@@ -29,6 +29,23 @@ enum Command {
     Run,
     /// Lock the screen
     Lock,
+    /// Open or close the action menu
+    Menu,
+    /// Switch to a workspace, 1 to 9
+    Workspace { number: u8 },
+    /// Send the focused window to a workspace
+    Move { number: u8 },
+    /// Show a window, by the id `kit watch` reports
+    Focus { id: u32 },
+    /// Ask a window to close
+    Close { id: u32 },
+    /// Start a program in the session
+    Spawn {
+        #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
+        command: Vec<String>,
+    },
+    /// Follow windows and workspaces as JSON lines
+    Watch,
     /// Open an app part, such as `settings`
     Open { part: String },
     /// Show parts, the active generation and drafts
@@ -122,10 +139,30 @@ fn confirm(question: &str) -> Result<bool> {
     Ok(answer.trim().eq_ignore_ascii_case("y"))
 }
 
+/// Commands answered by the running session, which need none of Kit's files.
+fn in_session(command: &Command) -> Option<Result<()>> {
+    let number = |verb: &str, n: u32| run::request(&[verb, &n.to_string()]);
+    Some(match command {
+        Command::Lock => run::request(&["lock"]),
+        Command::Menu => run::request(&["menu"]),
+        Command::Watch => run::watch(),
+        Command::Workspace { number: n } => number("workspace", u32::from(*n)),
+        Command::Move { number: n } => number("move", u32::from(*n)),
+        Command::Focus { id } => number("focus", *id),
+        Command::Close { id } => number("close", *id),
+        Command::Spawn { command } => {
+            let mut words = vec!["spawn"];
+            words.extend(command.iter().map(String::as_str));
+            run::request(&words)
+        }
+        _ => return None,
+    })
+}
+
 fn main() -> Result<()> {
     let command = Cli::parse().command;
-    if matches!(command, Command::Lock) {
-        return run::lock();
+    if let Some(done) = in_session(&command) {
+        return done;
     }
     let store = Store::from_env()?;
     if matches!(command, Command::Run) {
@@ -136,7 +173,17 @@ fn main() -> Result<()> {
     }
     let _lock = store.lock()?;
     match command {
-        Command::Run | Command::Lock | Command::Open { .. } => {}
+        // Handled above, without the store lock.
+        Command::Run
+        | Command::Open { .. }
+        | Command::Lock
+        | Command::Menu
+        | Command::Watch
+        | Command::Workspace { .. }
+        | Command::Move { .. }
+        | Command::Focus { .. }
+        | Command::Close { .. }
+        | Command::Spawn { .. } => {}
         Command::Init => {
             store.init()?;
             println!("ready; start the shell with `kit run`");

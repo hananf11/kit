@@ -1,0 +1,4 @@
+version = "0.1.0"
+purpose = "Action menu: type to start an app or run an action. Alt+D or Alt+Space."
+provides = "panel"
+access = []

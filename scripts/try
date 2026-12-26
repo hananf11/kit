@@ -35,6 +35,7 @@ export KIT_SETTINGS="env XDG_DATA_HOME=$trial/data XDG_CONFIG_HOME=$trial/config
 # bare name would be looked up in PATH, where this folder is not.
 export KIT_LOCK="env KIT_LOCK_DATA=$trial/data KIT_LOCK_USER=${USER:-$(id -un)} KIT_LOCK_AUTH=$PWD/compositor/demo-auth.sh compositor/lock-client.sh"
 
+echo "Alt+D action menu, Alt+1-9 workspaces (with Shift moves the window), Alt+Tab next window."
 echo "Alt+arrows snap, Alt+Enter terminal, Alt+Q close, Alt+S settings, Alt+L lock (the password is: password)."
 echo "Locks by itself after ${KIT_IDLE_LOCK_SECS:-300}s without input (KIT_IDLE_LOCK_SECS=0 turns that off)."
 echo "log: $trial/compositor.log"

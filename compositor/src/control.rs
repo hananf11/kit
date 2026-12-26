@@ -1,0 +1,160 @@
+//! Workspaces, and the socket the shell and `kit` talk to.
+//!
+//! One request per connection, ending in a newline; words are separated by NUL:
+//! `lock`, `menu`, `watch`, `workspace N`, `move N`, `focus ID`, `close ID`, `spawn PROGRAM ARGS..`.
+//! `watch` keeps the connection open and sends a line of JSON whenever something changes.
+
+use std::{
+    io::{BufRead, BufReader, Read, Write},
+    os::unix::net::UnixStream,
+    process::Command,
+    time::Duration,
+};
+
+use crate::Demo;
+
+pub const WORKSPACES: usize = 9;
+
+impl Demo {
+    /// The focused window: the highest one on the current workspace.
+    pub(crate) fn top(&self) -> Option<usize> {
+        self.windows.iter().rposition(|w| w.workspace == self.workspace)
+    }
+
+    pub(crate) fn switch_workspace(&mut self, to: usize) {
+        if to >= WORKSPACES || to == self.workspace {
+            return;
+        }
+        self.workspace = to;
+        eprintln!("kit-compositor: workspace {}", to + 1);
+        self.layout();
+    }
+
+    /// Sends the focused window to another workspace, staying on this one.
+    pub(crate) fn move_to_workspace(&mut self, to: usize) {
+        let Some(i) = self.top() else { return };
+        if to < WORKSPACES {
+            self.windows[i].workspace = to;
+            eprintln!("kit-compositor: window moved to workspace {}", to + 1);
+            self.layout();
+        }
+    }
+
+    /// Shows a window wherever it is.
+    fn focus_window(&mut self, id: u32) {
+        if let Some(i) = self.windows.iter().position(|w| w.id == id) {
+            let window = self.windows.remove(i);
+            self.workspace = window.workspace;
+            self.windows.push(window);
+            self.layout();
+        }
+    }
+
+    /// Brings the lowest window of this workspace to the front.
+    pub(crate) fn cycle(&mut self) {
+        if let Some(i) = self.windows.iter().position(|w| w.workspace == self.workspace) {
+            let id = self.windows[i].id;
+            self.focus_window(id);
+        }
+    }
+
+    fn state(&self) -> String {
+        let top = self.top();
+        let windows: Vec<String> = self
+            .windows
+            .iter()
+            .enumerate()
+            .map(|(i, w)| {
+                let (title, app) = w.window.toplevel().map(Demo::title_of).unwrap_or_default();
+                format!(
+                    r#"{{"id":{},"app":{},"title":{},"workspace":{},"focused":{}}}"#,
+                    w.id,
+                    quote(&app),
+                    quote(&title),
+                    w.workspace + 1,
+                    Some(i) == top
+                )
+            })
+            .collect();
+        // The dock lists windows in the order they were opened, not stacking order.
+        format!(r#"{{"workspace":{},"windows":[{}]}}"#, self.workspace + 1, windows.join(","))
+    }
+
+    fn send(&mut self, line: &str) {
+        self.watchers.retain_mut(|w| writeln!(w, "{line}").is_ok());
+    }
+
+    /// Tells watchers about windows and workspaces, if anything changed.
+    pub(crate) fn publish(&mut self) {
+        let state = self.state();
+        if state != self.published {
+            self.send(&state);
+            self.published = state;
+        }
+    }
+
+    pub(crate) fn toggle_menu(&mut self) {
+        self.send(r#"{"event":"menu"}"#);
+    }
+
+    pub(crate) fn command(&mut self, stream: UnixStream) {
+        let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
+        let mut line = String::new();
+        let mut reader = BufReader::new(&stream).take(64 * 1024);
+        if reader.read_line(&mut line).is_err() {
+            return;
+        }
+        let words: Vec<&str> = line.trim_end_matches('\n').split('\0').collect();
+        let number = words.get(1).and_then(|w| w.parse::<usize>().ok());
+        let mut stream = stream;
+        match (words[0], number) {
+            ("watch", _) => {
+                // A watcher that stops reading is dropped rather than allowed to block the screen.
+                if stream.set_nonblocking(true).is_ok() && writeln!(stream, "{}", self.state()).is_ok() {
+                    self.watchers.push(stream);
+                }
+                return;
+            }
+            ("lock", _) => {
+                eprintln!("kit-compositor: lock requested by command");
+                if !self.locked {
+                    self.start_locker();
+                }
+            }
+            // Nothing but locking works while locked.
+            _ if self.locked => return,
+            ("menu", _) => self.toggle_menu(),
+            ("workspace", Some(n)) if n >= 1 => self.switch_workspace(n - 1),
+            ("move", Some(n)) if n >= 1 => self.move_to_workspace(n - 1),
+            ("focus", Some(id)) => self.focus_window(id as u32),
+            ("close", Some(id)) => {
+                if let Some(t) = self.windows.iter().find(|w| w.id == id as u32).and_then(|w| w.window.toplevel()) {
+                    t.send_close();
+                }
+            }
+            ("spawn", _) if words.len() > 1 => {
+                if let Err(err) = Command::new(words[1]).args(&words[2..]).env_remove("DISPLAY").spawn() {
+                    eprintln!("kit-compositor: failed to start {}: {err}", words[1]);
+                    return;
+                }
+            }
+            _ => return,
+        }
+        let _ = stream.write_all(b"ok\n");
+    }
+}
+
+/// A JSON string. Titles come from apps, so they may hold anything.
+fn quote(text: &str) -> String {
+    let mut out = String::from("\"");
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if c < ' ' => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}

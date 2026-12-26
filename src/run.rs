@@ -5,7 +5,7 @@ use crate::{parts::check_name, store::Store};
 use anyhow::{Context, Result, bail};
 use std::{
     fs::{self, File},
-    io::{Read, Write},
+    io::{BufRead, BufReader, Read, Write},
     os::unix::net::UnixStream,
     path::{Path, PathBuf},
     process::{Child, Command},
@@ -23,6 +23,7 @@ fn start(generation: &Path, log: &Path) -> Result<Child> {
     Command::new("quickshell")
         .args(["--no-color", "-p"])
         .arg(generation.join("shell.qml"))
+        .env("KIT_BIN", std::env::current_exe()?)
         .stdout(file.try_clone()?)
         .stderr(file)
         .spawn()
@@ -64,18 +65,34 @@ fn supervise(store: &Store, generation: &Path, good: &mut Option<PathBuf>) -> Re
     Ok(failed)
 }
 
-/// Asks the Kit compositor of this session to lock the screen.
-pub fn lock() -> Result<()> {
+fn compositor(words: &[&str]) -> Result<UnixStream> {
     let dir = std::env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR is not set")?;
     let display = std::env::var("WAYLAND_DISPLAY").context("not in a Wayland session")?;
     let path = Path::new(&dir).join(format!("kit-{display}.sock"));
     let mut socket = UnixStream::connect(&path).context("this session is not running Kit")?;
+    socket.write_all(format!("{}\n", words.join("\0")).as_bytes())?;
+    Ok(socket)
+}
+
+/// Asks the Kit compositor of this session to do something.
+pub fn request(words: &[&str]) -> Result<()> {
+    let mut socket = compositor(words)?;
     socket.set_read_timeout(Some(Duration::from_secs(5)))?;
-    socket.write_all(b"lock\n")?;
     let mut reply = String::new();
     socket.read_to_string(&mut reply)?;
     if reply.trim() != "ok" {
-        bail!("the compositor did not lock");
+        bail!("the compositor refused; is the screen locked?");
+    }
+    Ok(())
+}
+
+/// Prints a line of JSON for every change to windows and workspaces, until the session ends.
+pub fn watch() -> Result<()> {
+    let socket = compositor(&["watch"])?;
+    let mut out = std::io::stdout().lock();
+    for line in BufReader::new(socket).lines() {
+        writeln!(out, "{}", line?)?;
+        out.flush()?;
     }
     Ok(())
 }
