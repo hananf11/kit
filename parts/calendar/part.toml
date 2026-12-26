@@ -1,6 +1,7 @@
 version = "0.1.0"
 purpose = "Clock in the bar; click it for a month calendar."
 provides = "bar-widget"
+slot = "left"
 access = []
 
 [settings.clock]

@@ -2,7 +2,7 @@
 
 A desktop made of parts you can fork and still update: its own Wayland compositor, built on [Smithay](https://github.com/Smithay/smithay), with the shell on [Quickshell](https://quickshell.org). "Kit" is a working name.
 
-**Early prototype.** It has a wallpaper, a top bar with workspaces and a calendar, a dock, an action menu, notifications, a lock screen, a settings window and floating windows. **It is not ready to use as your desktop**: see [Limits](#limits).
+**Early prototype.** It has a wallpaper, a top bar (calendar, workspaces, status menu), an action menu, notifications, a lock screen, a settings window and floating windows. **It is not ready to use as your desktop**: see [Limits](#limits).
 
 ## Try it (Fedora)
 

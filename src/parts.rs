@@ -75,14 +75,6 @@ pub const BUILTINS: &[(&str, &[File])] = &[
         ],
     ),
     (
-        "dock",
-        &[
-            ("part.toml", include_bytes!("../parts/dock/part.toml")),
-            ("main.qml", include_bytes!("../parts/dock/main.qml")),
-            ("CHANGES.md", include_bytes!("../parts/dock/CHANGES.md")),
-        ],
-    ),
-    (
         "notifications",
         &[
             (
@@ -97,6 +89,14 @@ pub const BUILTINS: &[(&str, &[File])] = &[
                 "CHANGES.md",
                 include_bytes!("../parts/notifications/CHANGES.md"),
             ),
+        ],
+    ),
+    (
+        "status",
+        &[
+            ("part.toml", include_bytes!("../parts/status/part.toml")),
+            ("main.qml", include_bytes!("../parts/status/main.qml")),
+            ("CHANGES.md", include_bytes!("../parts/status/CHANGES.md")),
         ],
     ),
 ];

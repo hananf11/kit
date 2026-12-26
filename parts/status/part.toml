@@ -1,0 +1,5 @@
+version = "0.1.0"
+purpose = "Tray icons, network, volume and battery at the right of the bar; click for the menu."
+provides = "bar-widget"
+slot = "right"
+access = []

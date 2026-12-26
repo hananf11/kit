@@ -76,7 +76,7 @@ Rectangle {
     PopupWindow {
         id: popup
         anchor.item: clock
-        anchor.rect.x: (clock.width - width) / 2
+        anchor.rect.x: 0
         anchor.rect.y: clock.height + Theme.space
         implicitWidth: page.width + 4 * Theme.space
         implicitHeight: page.height + 4 * Theme.space

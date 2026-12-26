@@ -8,7 +8,7 @@
 FROM fedora:45
 RUN dnf install -y --setopt=install_weak_deps=False \
       git pam libxkbcommon \
-      quickshell kitty libnotify grim dbus-daemon dbus-tools \
+      quickshell kitty libnotify NetworkManager grim dbus-daemon dbus-tools \
       mesa-dri-drivers mesa-libEGL mesa-libgbm libglvnd-egl libinput libseat \
       libwayland-client libwayland-egl google-noto-sans-fonts \
     && dnf clean all

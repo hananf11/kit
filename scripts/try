@@ -16,6 +16,9 @@ trial=${KIT_TRY_DIR:-$PWD/target/try/kit}
 start_shell=$trial/start-shell
 export XDG_DATA_HOME=$trial/data XDG_CONFIG_HOME=$trial/config
 mkdir -p "$trial"
+# A real install keeps its parts until you take an update. The demo should show this checkout, so
+# it reinstalls them each time and keeps only your settings.
+rm -rf "$XDG_DATA_HOME"/kit/{repo,upstream,state.json,generations,candidate,current,drafts}
 target/debug/kit init >/dev/null
 # `kit run` restarts the shell whenever a setting or part changes.
 printf '#!/bin/sh\nexec env "XDG_DATA_HOME=%s" "XDG_CONFIG_HOME=%s" "%s" run\n' \

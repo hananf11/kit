@@ -1,4 +1,4 @@
-# dock changes
+# status changes
 
 ## 0.1.0
 
