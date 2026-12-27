@@ -37,6 +37,7 @@ Breaking one of these is a bug, even if every check passes.
 - The core never assumes a distro, package manager or Fedora path. Compositor-specific code stays out of the core.
 - Ask before adding a dependency or changing a version.
 - Commands that report state support `--json`.
+- No magic numbers. A size, radius, spacing or timing is a named value: `Theme` for design tokens, or a named `readonly property` / `const` with a comment saying why. `0`, `1` and `2` are exempt, as are counts and indexes. `ci/magic.sh` fails on a new bare number in a part; existing ones are listed in `ci/magic.baseline`. Only remove entries from the baseline, never add them (run `ci/magic.sh --update` only to remove entries you have fixed).
 
 ## Design
 
@@ -55,6 +56,24 @@ scripts/check          # format, lint, tests, guard, end to end
 scripts/test           # the above, then the whole desktop
 scripts/shot calendar  # screenshot to target/shot.png
 ```
+
+There are two kinds of test. Run the one your change needs, and the narrowest one that covers it.
+
+- **Unit and integration tests (Rust):** `src/`, `tests/*.rs`, `compositor/`. Run one by name or file:
+  ```bash
+  cargo test --offline --bin kit scan::               # unit tests in src/scan.rs
+  cargo test --offline --test flow file_options       # one test in tests/flow.rs
+  cargo test --manifest-path compositor/Cargo.toml    # the compositor's own tests
+  ```
+- **End-to-end tests (the whole desktop, invisible screen):** `tests/e2e/`. Each `test_<area>.py` runs the matching `features/<area>.feature`.
+  ```bash
+  scripts/test --changed                  # only the scenarios your uncommitted changes can affect
+  scripts/test -k "not connected"         # by scenario name
+  .venv/bin/pytest tests/e2e/test_controls.py   # one area
+  ```
+  Run pytest from the repo root with `.venv/bin/pytest`; `scripts/test` also builds the compositor and syncs the venv first. A failing scenario saves a screenshot and logs under `target/test/<name>`, which you should look at.
+
+Before you say a change works, run the tests that cover it and say which ones you ran. `scripts/check` and `scripts/test` run everything and are what CI runs.
 
 See `.agents/skills/kit-dev/SKILL.md`.
 
