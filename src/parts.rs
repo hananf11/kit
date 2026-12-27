@@ -218,6 +218,8 @@ pub const BUILTINS: &[(&str, &[File])] = &[
         &[
             ("part.toml", include_bytes!("../parts/status/part.toml")),
             ("main.qml", include_bytes!("../parts/status/main.qml")),
+            ("Apps.qml", include_bytes!("../parts/status/Apps.qml")),
+            ("qmldir", include_bytes!("../parts/status/qmldir")),
             ("CHANGES.md", include_bytes!("../parts/status/CHANGES.md")),
         ],
     ),

@@ -9,6 +9,8 @@ ICON, RIGHT_OF_BAR = "#FF00FF", "400x36+880+0"
 @given("a running desktop")
 def running(desktop):
     assert desktop.logged("ns=kit-bar")
+    # Only a pinned app's icon is on the bar.
+    desktop.kit_trial("set", "status", "pinned", "kit-test")
 
 
 @when("an app with a tray icon starts")

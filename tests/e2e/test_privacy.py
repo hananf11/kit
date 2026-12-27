@@ -115,6 +115,7 @@ def whole(desktop):
 
 @given("an app with a tray icon")
 def tray(desktop):
+    desktop.kit_trial("set", "status", "pinned", "kit-test")
     fake = str(REPO / "tests/e2e/fakes/tray-app")
     desktop.kit_session(
         "spawn", fake, str(desktop.fakes), str(desktop.dir / "quit-tray")

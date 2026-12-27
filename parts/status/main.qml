@@ -8,6 +8,7 @@ import "../theme"
 import "../motion"
 import "../icons/icons.js" as Icons
 import "../controls"
+import "."
 
 Row {
     id: root
@@ -15,8 +16,22 @@ Row {
     readonly property int iconSize: 18
     readonly property int barHeight: 24
     spacing: Theme.space / 2
+    // Filled by Kit from the settings in part.toml.
+    property var settings: ({})
+    // Kept as one line of text, so it can be read and edited in Settings.
+    readonly property var pinned: (settings.pinned ?? "").split(",").map(name => name.trim()).filter(name => name !== "")
+    // What an app is remembered by. Apps built on Chromium all share a numbered id, so those go by title.
+    function key(item) {
+        return (item.id.startsWith("chrome_status_icon") ? item.title || item.id : item.id).replace(/,/g, " ").trim();
+    }
+    readonly property int apps: SystemTray.items.values.length
+    readonly property bool hasPinned: SystemTray.items.values.some(item => pinned.includes(key(item)))
+    function togglePin(name) {
+        const next = pinned.includes(name) ? pinned.filter(other => other !== name) : pinned.concat(name);
+        Quickshell.execDetached([root.kit, "set", "status", "pinned", next.join(", ")]);
+    }
     // So the group starts the same distance before its first icon with or without a tray.
-    leftPadding: tray.count > 0 ? Theme.space : 0
+    leftPadding: hasPinned ? Theme.space : 0
     readonly property string kit: Quickshell.env("KIT_BIN") || "kit"
 
     // The one section of the menu that is open: "power", a control's address or none.
@@ -65,16 +80,16 @@ Row {
         source: name === "" ? "" : Icons.url(name, tint)
     }
 
-    // Icons that running apps put in the tray, as far apart as the readings are.
+    // The pinned apps' tray icons, as far apart as the readings are.
     Row {
-        visible: tray.count > 0
+        visible: root.hasPinned
         spacing: Theme.space * 1.5
         Repeater {
-            id: tray
             model: SystemTray.items
             Item {
                 id: trayItem
                 required property var modelData
+                visible: root.pinned.includes(root.key(modelData))
                 width: root.iconSize
                 height: root.barHeight
                 IconImage {
@@ -352,6 +367,29 @@ Row {
                                 }
                             }
                         }
+                    }
+                    // Running apps, apart from the machine's own controls.
+                    Rectangle {
+                        visible: root.view === "" && root.apps > 0
+                        width: parent.width
+                        height: 1
+                        color: Theme.surface
+                    }
+                    Entry {
+                        visible: root.view === "" && root.apps > 0
+                        icon: "squares-four"
+                        label: "Apps"
+                        value: String(root.apps)
+                        kind: "expand"
+                        expanded: root.section === "apps"
+                        onPicked: root.toggle("apps")
+                    }
+                    Apps {
+                        visible: root.view === "" && root.section === "apps" && root.apps > 0
+                        width: parent.width
+                        pinned: root.pinned
+                        keyOf: root.key
+                        onPinToggled: name => root.togglePin(name)
                     }
                     Entry {
                         visible: root.view === "" && root.hasBattery

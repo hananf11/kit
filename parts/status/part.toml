@@ -1,5 +1,11 @@
-version = "0.3.0"
+version = "0.4.0"
 purpose = "Tray icons, network, volume and battery at the right of the bar; click for the menu."
 provides = "bar-widget"
 slot = "right"
 access = []
+
+[settings.pinned]
+type = "text"
+label = "Apps pinned to the bar"
+help = "Pin an app from the Apps section of the status menu."
+default = ""
