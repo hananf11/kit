@@ -85,3 +85,31 @@ Feature: Controls in the status menu and settings
       | kind       | device             |
       | output     | headset            |
       | microphone | headset microphone |
+
+  Scenario: leaving a Wi-Fi network from the menu
+    Given a desktop with the status menu open
+    And I am joined to "Cafe Kit" under a profile with another name
+    When I turn the menu to the networks page
+    And I open the joined network
+    And I click Disconnect
+    Then Kit asks the network tool to disconnect from the Wi-Fi device
+
+  Scenario: forgetting a Wi-Fi network asks twice
+    Given a desktop with the status menu open
+    And I am joined to "Cafe Kit" under a profile with another name
+    When I turn the menu to the networks page
+    And I open the joined network
+    And I click Forget
+    Then nothing was forgotten yet
+    When I click Forget
+    Then Kit asks the network tool to forget the saved network
+
+  Scenario: Wi-Fi is turned off with a switch
+    Given a desktop with the status menu open
+    When I turn the menu to the networks page
+    And I click the Wi-Fi switch
+    Then Kit asks the network tool to turn Wi-Fi off
+
+  Scenario: a Wi-Fi row that is not connected shows no Wi-Fi symbol
+    Given a desktop with the status menu open
+    Then the Wi-Fi row says not connected without a Wi-Fi symbol

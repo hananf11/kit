@@ -1,11 +1,16 @@
 #!/bin/sh
 echo "nmcli $*" >>"$KIT_FAKES_LOG"
+joined="$KIT_FAKES_LOG.joined"
 case "$*" in
-  "-t -f TYPE,STATE,CONNECTION device")
+  "-t -f TYPE,STATE,CONNECTION,DEVICE device")
     # A profile's name can differ from the network's: NetworkManager adds " 1" to a second one.
-    if [ -e "$KIT_FAKES_LOG.joined" ]; then echo "wifi:connected:Cafe Kit 1"; else echo "wifi:disconnected:"; fi ;;
-  "radio wifi") echo enabled ;;
+    if [ -e "$joined" ]; then echo "wifi:connected:Cafe Kit 1:wlan0"; else echo "wifi:disconnected::"; fi ;;
+  "radio wifi") if [ -e "$KIT_FAKES_LOG.off" ]; then echo disabled; else echo enabled; fi ;;
+  "radio wifi off") touch "$KIT_FAKES_LOG.off" ;;
+  "radio wifi on") rm -f "$KIT_FAKES_LOG.off" ;;
   *"device wifi list"*)
-    if [ -e "$KIT_FAKES_LOG.joined" ]; then echo "*:80:WPA2:Cafe Kit"; else echo " :80:WPA2:Cafe Kit"; fi ;;
+    if [ -e "$joined" ]; then echo "*:80:WPA2:Cafe Kit"; else echo " :80:WPA2:Cafe Kit"; fi ;;
+  "device disconnect wlan0") rm -f "$joined" ;;
+  "connection delete id Cafe Kit 1") rm -f "$joined" ;;
   "--ask device wifi connect "*) IFS= read -r secret; echo "password on stdin: $secret" >>"$KIT_FAKES_LOG" ;;
 esac

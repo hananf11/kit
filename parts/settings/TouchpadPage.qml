@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "../theme"
+import "../controls"
 
 // Tapping, scrolling and pointer speed. Only a session on a real screen has these devices.
 Column {

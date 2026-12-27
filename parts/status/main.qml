@@ -16,6 +16,8 @@ Row {
 
     // The one section of the menu that is open: "power", a control's address or none.
     property string section: ""
+    // A page the menu has turned to, in place of its rows: "" for the rows, or "network".
+    property string view: ""
     function toggle(name) {
         root.section = root.section === name ? "" : name;
         root.confirming = "";
@@ -158,6 +160,7 @@ Row {
             cursorShape: Qt.PointingHandCursor
             onClicked: {
                 root.section = "";
+                root.view = "";
                 root.confirming = "";
                 popup.visible = !popup.visible;
             }
@@ -173,11 +176,11 @@ Row {
         property string value: ""
         property alias icon: mark.name
         // What a click does, which decides how the row looks: "act" at once, "open" a window,
-        // "expand" below, or "info" for nothing at all.
+        // "page" turns the menu to a page, "expand" below, or "info" for nothing at all.
         property string kind: "act"
         property bool expanded: false
         readonly property bool clickable: kind !== "info"
-        readonly property string arrow: kind === "open" ? "caret-right"
+        readonly property string arrow: kind === "open" || kind === "page" ? "caret-right"
             : kind !== "expand" ? "" : expanded ? "caret-up" : "caret-down"
         signal picked
         width: parent.width
@@ -253,34 +256,56 @@ Row {
                     y: Theme.space
                     width: parent.width - 2 * Theme.space
 
+                    // The way back from a page: the arrow points where it goes.
+                    Entry {
+                        visible: root.view !== ""
+                        icon: "caret-left"
+                        label: "Networks"
+                        onPicked: root.view = ""
+                    }
                     Brightness {
+                        visible: root.view === ""
                         width: parent.width
                     }
                     Sound {
                         id: sound
+                        visible: root.view === "" && available
                         width: parent.width
                         menu: true
                         open: root.section === "output"
                         onToggled: root.toggle("output")
                     }
                     Sound {
+                        visible: root.view === "" && available
                         width: parent.width
                         input: true
                         menu: true
                         open: root.section === "microphone"
                         onToggled: root.toggle("microphone")
                     }
-                    Network {
-                        id: network
+                    // The page of networks scrolls past about eight rows, so it cannot take over the screen.
+                    Flickable {
                         width: parent.width
+                        height: Math.min(contentHeight, 360)
+                        contentHeight: network.height
+                        boundsBehavior: Flickable.StopAtBounds
+                        clip: true
+                        Network {
+                            id: network
+                            width: list.width
+                            list: root.view === "network"
+                            // A popup has no keyboard, so a password is typed in Settings.
+                            typing: false
+                            onNeedsWindow: root.settings_("Network")
+                        }
                     }
                     Entry {
-                        visible: network.available
+                        visible: root.view === "" && network.available
                         icon: network.icon
                         label: network.connected !== "" ? network.connected : "Not connected"
                         value: "Networks"
-                        kind: "open"
-                        onPicked: root.settings_("Network")
+                        kind: "page"
+                        onPicked: root.view = "network"
                     }
                     Repeater {
                         id: extra
@@ -292,7 +317,7 @@ Row {
                             readonly property var item: held.item
                             readonly property bool open: root.section === String(modelData)
                             width: list.width
-                            visible: item?.available ?? false
+                            visible: root.view === "" && (item?.available ?? false)
 
                             Entry {
                                 icon: quick.item?.icon ?? ""
@@ -319,19 +344,21 @@ Row {
                         }
                     }
                     Entry {
-                        visible: root.hasBattery
+                        visible: root.view === "" && root.hasBattery
                         label: "Battery"
                         kind: "info"
                         icon: root.batteryIcon
                         value: root.batteryText
                     }
                     Entry {
+                        visible: root.view === ""
                         label: "Settings"
                         kind: "open"
                         icon: "gear"
                         onPicked: root.settings_("")
                     }
                     Entry {
+                        visible: root.view === ""
                         label: "Lock screen"
                         icon: "lock"
                         onPicked: {
@@ -340,6 +367,7 @@ Row {
                         }
                     }
                     Entry {
+                        visible: root.view === ""
                         icon: "power"
                         label: "Power"
                         value: root.section === "power" ? "" : "Sleep, restart, shut down"
@@ -348,7 +376,7 @@ Row {
                         onPicked: root.toggle("power")
                     }
                     Repeater {
-                        model: root.section === "power" ? [
+                        model: root.view === "" && root.section === "power" ? [
                             { name: "Sleep", run: ["systemctl", "suspend"] },
                             { name: "Restart", run: ["systemctl", "reboot"] },
                             { name: "Shut down", run: ["systemctl", "poweroff"] },

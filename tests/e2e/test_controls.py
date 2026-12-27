@@ -236,3 +236,74 @@ def from_menu(desktop, kind):
     wait("the devices", desktop.settled)
     # The first device is just under the slider, the second under that.
     desktop.click(1100, slider + 72)
+
+
+# Where the menu's network page puts things on the 1280x800 test screen.
+NETWORKS_ROW, CURRENT, DISCONNECT, FORGET, WIFI_SWITCH = (
+    (1060, 171),
+    (1060, 133),
+    (1060, 169),
+    (1060, 205),
+    (1240, 96),
+)
+
+
+@when("I turn the menu to the networks page")
+def networks_page(desktop):
+    time.sleep(3)
+    desktop.click(*NETWORKS_ROW)
+    wait("the page", desktop.settled)
+
+
+@when("I open the joined network")
+def open_current(desktop):
+    desktop.click(*CURRENT)
+    wait("its actions", desktop.settled)
+
+
+@when("I click Disconnect")
+def click_disconnect(desktop):
+    desktop.click(*DISCONNECT)
+
+
+@when("I click Forget")
+def click_forget(desktop):
+    desktop.click(*FORGET)
+    time.sleep(1)
+
+
+@when("I click the Wi-Fi switch")
+def click_switch(desktop):
+    desktop.click(*WIFI_SWITCH)
+
+
+@then("Kit asks the network tool to disconnect from the Wi-Fi device")
+def asked_disconnect(desktop):
+    wait("the disconnect", lambda: desktop.asked("device disconnect wlan0"), 10)
+
+
+@then("nothing was forgotten yet")
+def not_forgotten(desktop):
+    assert not desktop.asked("connection delete")
+
+
+@then("Kit asks the network tool to forget the saved network")
+def asked_forget(desktop):
+    wait("the delete", lambda: desktop.asked("connection delete id Cafe Kit 1"), 10)
+
+
+@then("Kit asks the network tool to turn Wi-Fi off")
+def asked_off(desktop):
+    wait("the radio", lambda: desktop.asked("radio wifi off"), 10)
+
+
+# The Wi-Fi row of the status menu, on the 1280x800 test screen: the symbol's place and size.
+WIFI_SYMBOL = "24x24+1040+196"
+
+
+@then("the Wi-Fi row says not connected without a Wi-Fi symbol")
+def no_wifi_symbol(desktop):
+    # Not joined, so the row is "Not connected"; the symbol region must be empty background.
+    shot = desktop.screenshot()
+    ink = desktop.difference(shot, shot, WIFI_SYMBOL)
+    assert ink == 0

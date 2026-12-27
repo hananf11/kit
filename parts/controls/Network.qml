@@ -12,6 +12,16 @@ Column {
     property string connected: ""
     property bool wired: false
     property string wifiName: ""
+    property bool hasWifi: false
+    // The Wi-Fi interface, which disconnecting names; a profile's name would let it reconnect.
+    property string device: ""
+    // What is being done to the joined network ("Disconnecting\u2026"), and what went wrong.
+    property string busy: ""
+    property string problem: ""
+    // Forgetting deletes the saved password, so it asks twice.
+    property bool forgetting: false
+    // The joined network's actions are open.
+    property bool managing: false
     // The joined network's SSID from the scan. A connection profile's name can differ from it ("Home 1").
     property string activeSsid: ""
     readonly property string current: wifiName === "" ? "" : activeSsid !== "" ? activeSsid : wifiName
@@ -23,6 +33,9 @@ Column {
     property bool searched: false
     // Shows the list of networks, not just the current one.
     property bool list: false
+    // Where a password can be typed. A popup menu cannot take the keyboard, so it sends you to Settings.
+    property bool typing: true
+    signal needsWindow
     property var networks: []
     property var known: []
     // The network being asked about, and the one being joined.
@@ -49,15 +62,73 @@ Column {
     function pick(network) {
         if (network.name === root.current)
             return;
-        if (network.secured && !root.known.includes(network.name))
+        if (network.secured && !root.known.includes(network.name) && !root.typing)
+            root.needsWindow();
+        else if (network.secured && !root.known.includes(network.name))
             root.asking = root.asking === network.name ? "" : network.name;
         else
             root.join(network, "");
+    }
+    function disconnect() {
+        if (leave.running || root.device === "")
+            return;
+        root.forgetting = false;
+        root.managing = false;
+        root.problem = "";
+        root.busy = "Disconnecting\u2026";
+        leave.command = ["nmcli", "device", "disconnect", root.device];
+        leave.running = true;
+    }
+    function forget() {
+        if (drop.running || root.wifiName === "")
+            return;
+        if (!root.forgetting) {
+            root.forgetting = true;
+            sure.restart();
+            return;
+        }
+        root.forgetting = false;
+        root.managing = false;
+        root.problem = "";
+        root.busy = "Forgetting\u2026";
+        drop.command = ["nmcli", "connection", "delete", "id", root.wifiName];
+        drop.running = true;
     }
     function power(on) {
         root.enabled_ = on;
         Quickshell.execDetached(["nmcli", "radio", "wifi", on ? "on" : "off"]);
         again.restart();
+    }
+
+    Process {
+        id: leave
+        stderr: StdioCollector {}
+        onExited: code => {
+            root.busy = "";
+            root.problem = code === 0 ? "" : "Could not disconnect. Try again.";
+            root.refresh();
+        }
+    }
+    Process {
+        id: drop
+        stderr: StdioCollector {}
+        onExited: code => {
+            root.busy = "";
+            root.problem = code === 0 ? "" : "Could not forget this network. Try again.";
+            root.refresh();
+        }
+    }
+    Timer {
+        id: sure
+        interval: 4000
+        onTriggered: root.forgetting = false
+    }
+    onListChanged: if (list) {
+        root.managing = false;
+        root.asking = "";
+        root.failed = "";
+        root.problem = "";
+        root.refresh();
     }
 
     Process {
@@ -79,7 +150,7 @@ Column {
     }
     Process {
         id: state
-        command: ["sh", "-c", "nmcli -t -f TYPE,STATE,CONNECTION device && echo radio:$(nmcli radio wifi)"]
+        command: ["sh", "-c", "nmcli -t -f TYPE,STATE,CONNECTION,DEVICE device && echo radio:$(nmcli radio wifi)"]
         environment: ({ LC_ALL: "C" })
         stdout: StdioCollector {
             onStreamFinished: {
@@ -90,6 +161,12 @@ Column {
                 // A cable carries the traffic when there are both.
                 root.wired = !!up("ethernet");
                 root.wifiName = up("wifi") ? up("wifi")[2] : "";
+                root.device = up("wifi") ? up("wifi")[3] : "";
+                root.hasWifi = rows.some(f => f[0] === "wifi");
+                if (root.wifiName === "") {
+                    root.forgetting = false;
+                    root.managing = false;
+                }
                 root.cable = root.wired ? "connected" : cables.length === 0 ? ""
                     : cables.every(f => f[1] === "unavailable") ? "unavailable" : "disconnected";
                 root.connected = root.wired ? "Wired" : root.wifiName;
@@ -193,26 +270,160 @@ Column {
             font.pixelSize: Theme.smallFontSize
         }
     }
+    // A full-width row in the same grid as Now: an icon, a name, a note and an optional caret.
+    component Line: Rectangle {
+        id: line
+        property alias icon: lmark.source
+        property alias label: lname.text
+        property string value: ""
+        property string caret: ""
+        property bool danger: false
+        signal picked
+        width: root.width
+        height: 36
+        radius: Theme.radius
+        color: lhover.containsMouse ? Theme.surface : "transparent"
+        border.width: activeFocus ? 2 : 0
+        border.color: Theme.text
+        activeFocusOnTab: true
+        Keys.onReturnPressed: picked()
+        Keys.onSpacePressed: picked()
+        Image {
+            id: lmark
+            x: Theme.space
+            width: 18
+            anchors.verticalCenter: parent.verticalCenter
+            sourceSize: Qt.size(18, 18)
+        }
+        Text {
+            id: lname
+            anchors.left: lmark.right
+            anchors.leftMargin: Theme.space * 1.5
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width * 0.6
+            elide: Text.ElideRight
+            textFormat: Text.PlainText
+            color: line.danger ? Theme.danger : Theme.text
+            font.family: Theme.font
+            font.pixelSize: Theme.fontSize
+        }
+        Image {
+            id: lcaret
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.space * 1.5
+            anchors.verticalCenter: parent.verticalCenter
+            visible: line.caret !== ""
+            sourceSize: Qt.size(14, 14)
+            source: line.caret === "" ? "" : Icons.url(line.caret, Theme.muted)
+        }
+        Text {
+            anchors.right: lcaret.visible ? lcaret.left : parent.right
+            anchors.rightMargin: lcaret.visible ? Theme.space : Theme.space * 1.5
+            anchors.verticalCenter: parent.verticalCenter
+            text: line.value
+            color: Theme.muted
+            font.family: Theme.font
+            font.pixelSize: Theme.smallFontSize
+        }
+        MouseArea {
+            id: lhover
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: line.picked()
+        }
+    }
     component Heading: Text {
         topPadding: 2 * Theme.space
+        leftPadding: Theme.space
         color: Theme.text
         font.family: Theme.font
         font.pixelSize: Theme.fontSize
         font.weight: Font.Bold
     }
 
+    // The switch sits in the row it controls, at the right like every other row's note.
+    Item {
+        visible: root.list && root.hasWifi
+        width: root.width
+        height: 36
+        Image {
+            id: radio
+            x: Theme.space
+            anchors.verticalCenter: parent.verticalCenter
+            sourceSize: Qt.size(18, 18)
+            source: Icons.url("wifi-high", Theme.text)
+        }
+        Text {
+            anchors.left: radio.right
+            anchors.leftMargin: Theme.space * 1.5
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Wi-Fi"
+            color: Theme.text
+            font.family: Theme.font
+            font.pixelSize: Theme.fontSize
+        }
+        Toggle {
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.space * 1.5
+            anchors.verticalCenter: parent.verticalCenter
+            checked: root.enabled_
+            onToggled: root.power(!root.enabled_)
+        }
+    }
     Now {
         visible: root.list && root.cable !== ""
         icon: Icons.url("plugs-connected", Theme.text)
         label: "Ethernet"
         value: root.cable === "connected" ? "Connected" : root.cable === "unavailable" ? "Cable unplugged" : "Not connected"
     }
+    // Where Wi-Fi stands, when it is not on a network.
     Now {
-        visible: root.list
+        visible: root.list && root.hasWifi && (!root.checked || !root.available || (root.enabled_ && root.wifiName === ""))
+        // Not connected is not a Wi-Fi signal, so it shows no symbol; an unknown state keeps one.
+        icon: !root.checked || !root.available ? Icons.url("wifi-high", Theme.muted) : ""
+        label: !root.checked ? "Checking\u2026" : !root.available ? "NetworkManager is not answering" : "Not connected"
+        value: ""
+    }
+    // The network you are on: click for what can be done to it.
+    Line {
+        visible: root.list && root.enabled_ && root.wifiName !== ""
         icon: Icons.url("wifi-high", Theme.text)
-        label: root.current !== "" ? root.current : "Wi-Fi"
-        value: !root.checked ? "Checking\u2026" : !root.available ? "NetworkManager is not answering"
-            : !root.enabled_ ? "Off" : root.wifiName !== "" ? "Connected" : "Not connected"
+        label: root.current
+        value: root.busy !== "" ? root.busy : "Connected"
+        caret: root.managing ? "caret-up" : "caret-down"
+        onPicked: root.managing = !root.managing
+    }
+    Line {
+        visible: root.list && root.enabled_ && root.wifiName !== "" && root.managing
+        icon: ""
+        label: "Disconnect"
+        onPicked: root.disconnect()
+    }
+    Line {
+        visible: root.list && root.enabled_ && root.wifiName !== "" && root.managing
+        icon: ""
+        danger: root.forgetting
+        label: root.forgetting ? "Click again to forget" : "Forget this network"
+        onPicked: root.forget()
+    }
+    Text {
+        visible: root.list && root.problem !== ""
+        leftPadding: Theme.space
+        width: root.width
+        wrapMode: Text.Wrap
+        text: root.problem
+        color: Theme.danger
+        font.family: Theme.font
+        font.pixelSize: Theme.smallFontSize
+    }
+    Text {
+        visible: root.list && !root.enabled_
+        leftPadding: Theme.space
+        text: "Turn Wi-Fi on to see networks."
+        color: Theme.muted
+        font.family: Theme.font
+        font.pixelSize: Theme.fontSize
     }
     Heading {
         visible: root.list && root.enabled_
@@ -245,6 +456,7 @@ Column {
     }
     Text {
         visible: root.list && root.enabled_ && root.searched && root.networks.every(x => x.name === root.current)
+        leftPadding: Theme.space
         text: "No other networks found."
         color: Theme.muted
         font.family: Theme.font

@@ -2,3 +2,4 @@ Slider 1.0 Slider.qml
 Brightness 1.0 Brightness.qml
 Sound 1.0 Sound.qml
 Network 1.0 Network.qml
+Toggle 1.0 Toggle.qml
