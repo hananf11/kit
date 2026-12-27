@@ -2,7 +2,7 @@
 
 Warm, friendly and calm. The shell should be quieter than the apps on screen.
 
-- **Tokens:** every colour, font size and bar size comes from the active theme, imported as `../theme/theme.js`. No literals in parts.
+- **Tokens:** every colour, font size and bar size comes from the active theme, imported as `../theme/theme.js`. No literals in parts. Sizes and timings that are not theme tokens are named properties at the top of the file, so `ci/magic.sh` can check them.
 - **Colour:** `text` for content, `muted` for labels, `accent` only for the current, selected or hovered thing.
 - **Contrast:** text on `background` is at least 4.5:1.
 - **Spacing:** multiples of 4; `space` by default.
