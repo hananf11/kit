@@ -82,6 +82,18 @@ pub const BUILTINS: &[(&str, &[File])] = &[
                 "Network.qml",
                 include_bytes!("../parts/controls/Network.qml"),
             ),
+            (
+                "NetworkInfo.qml",
+                include_bytes!("../parts/controls/NetworkInfo.qml"),
+            ),
+            (
+                "NetworkAction.qml",
+                include_bytes!("../parts/controls/NetworkAction.qml"),
+            ),
+            (
+                "NetworkEntry.qml",
+                include_bytes!("../parts/controls/NetworkEntry.qml"),
+            ),
             ("Toggle.qml", include_bytes!("../parts/controls/Toggle.qml")),
             ("CHANGES.md", include_bytes!("../parts/controls/CHANGES.md")),
         ],

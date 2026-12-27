@@ -1,3 +1,4 @@
+import subprocess
 import time
 from pathlib import Path
 
@@ -297,13 +298,31 @@ def asked_off(desktop):
     wait("the radio", lambda: desktop.asked("radio wifi off"), 10)
 
 
-# The Wi-Fi row of the status menu, on the 1280x800 test screen: the symbol's place and size.
-WIFI_SYMBOL = "24x24+1040+196"
+# The "Not connected" row of the networks page on the 1280x800 test screen: where a symbol would sit.
+WIFI_SYMBOL = "22x22+1003+126"
 
 
 @then("the Wi-Fi row says not connected without a Wi-Fi symbol")
 def no_wifi_symbol(desktop):
-    # Not joined, so the row is "Not connected"; the symbol region must be empty background.
-    shot = desktop.screenshot()
-    ink = desktop.difference(shot, shot, WIFI_SYMBOL)
-    assert ink == 0
+    # Brightest pixel in the symbol's box, 0 (black) to 1 (white). The menu's background is dark
+    # and a drawn symbol is near white, so anything bright there is the symbol.
+    brightest = subprocess.run(
+        [
+            "magick",
+            str(desktop.screenshot()),
+            "-crop",
+            WIFI_SYMBOL,
+            "+repage",
+            "-colorspace",
+            "gray",
+            "-format",
+            "%[fx:maxima]",
+            "info:",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert float(brightest) < 0.4, (
+        f"a Wi-Fi symbol is drawn on Not connected ({brightest})"
+    )

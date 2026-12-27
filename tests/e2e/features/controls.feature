@@ -112,4 +112,5 @@ Feature: Controls in the status menu and settings
 
   Scenario: a Wi-Fi row that is not connected shows no Wi-Fi symbol
     Given a desktop with the status menu open
+    When I turn the menu to the networks page
     Then the Wi-Fi row says not connected without a Wi-Fi symbol

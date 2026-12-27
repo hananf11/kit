@@ -3,3 +3,6 @@ Brightness 1.0 Brightness.qml
 Sound 1.0 Sound.qml
 Network 1.0 Network.qml
 Toggle 1.0 Toggle.qml
+NetworkInfo 1.0 NetworkInfo.qml
+NetworkAction 1.0 NetworkAction.qml
+NetworkEntry 1.0 NetworkEntry.qml

@@ -235,104 +235,6 @@ Column {
         onTriggered: root.refresh()
     }
 
-    // Information only: muted label, no hover.
-    component Now: Item {
-        property alias icon: mark.source
-        property alias label: name.text
-        property alias value: detail.text
-        width: root.width
-        height: 36
-        Image {
-            id: mark
-            x: Theme.space
-            anchors.verticalCenter: parent.verticalCenter
-            sourceSize: Qt.size(18, 18)
-        }
-        Text {
-            id: name
-            anchors.left: mark.right
-            anchors.leftMargin: Theme.space * 1.5
-            anchors.verticalCenter: parent.verticalCenter
-            width: parent.width * 0.6
-            elide: Text.ElideRight
-            textFormat: Text.PlainText
-            color: Theme.text
-            font.family: Theme.font
-            font.pixelSize: Theme.fontSize
-        }
-        Text {
-            id: detail
-            anchors.right: parent.right
-            anchors.rightMargin: Theme.space * 1.5
-            anchors.verticalCenter: parent.verticalCenter
-            color: Theme.muted
-            font.family: Theme.font
-            font.pixelSize: Theme.smallFontSize
-        }
-    }
-    // A full-width row in the same grid as Now: an icon, a name, a note and an optional caret.
-    component Line: Rectangle {
-        id: line
-        property alias icon: lmark.source
-        property alias label: lname.text
-        property string value: ""
-        property string caret: ""
-        property bool danger: false
-        signal picked
-        width: root.width
-        height: 36
-        radius: Theme.radius
-        color: lhover.containsMouse ? Theme.surface : "transparent"
-        border.width: activeFocus ? 2 : 0
-        border.color: Theme.text
-        activeFocusOnTab: true
-        Keys.onReturnPressed: picked()
-        Keys.onSpacePressed: picked()
-        Image {
-            id: lmark
-            x: Theme.space
-            width: 18
-            anchors.verticalCenter: parent.verticalCenter
-            sourceSize: Qt.size(18, 18)
-        }
-        Text {
-            id: lname
-            anchors.left: lmark.right
-            anchors.leftMargin: Theme.space * 1.5
-            anchors.verticalCenter: parent.verticalCenter
-            width: parent.width * 0.6
-            elide: Text.ElideRight
-            textFormat: Text.PlainText
-            color: line.danger ? Theme.danger : Theme.text
-            font.family: Theme.font
-            font.pixelSize: Theme.fontSize
-        }
-        Image {
-            id: lcaret
-            anchors.right: parent.right
-            anchors.rightMargin: Theme.space * 1.5
-            anchors.verticalCenter: parent.verticalCenter
-            visible: line.caret !== ""
-            sourceSize: Qt.size(14, 14)
-            source: line.caret === "" ? "" : Icons.url(line.caret, Theme.muted)
-        }
-        Text {
-            anchors.right: lcaret.visible ? lcaret.left : parent.right
-            anchors.rightMargin: lcaret.visible ? Theme.space : Theme.space * 1.5
-            anchors.verticalCenter: parent.verticalCenter
-            text: line.value
-            color: Theme.muted
-            font.family: Theme.font
-            font.pixelSize: Theme.smallFontSize
-        }
-        MouseArea {
-            id: lhover
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: line.picked()
-        }
-    }
     component Heading: Text {
         topPadding: 2 * Theme.space
         leftPadding: Theme.space
@@ -371,14 +273,14 @@ Column {
             onToggled: root.power(!root.enabled_)
         }
     }
-    Now {
+    NetworkInfo {
         visible: root.list && root.cable !== ""
         icon: Icons.url("plugs-connected", Theme.text)
         label: "Ethernet"
         value: root.cable === "connected" ? "Connected" : root.cable === "unavailable" ? "Cable unplugged" : "Not connected"
     }
     // Where Wi-Fi stands, when it is not on a network.
-    Now {
+    NetworkInfo {
         visible: root.list && root.hasWifi && (!root.checked || !root.available || (root.enabled_ && root.wifiName === ""))
         // Not connected is not a Wi-Fi signal, so it shows no symbol; an unknown state keeps one.
         icon: !root.checked || !root.available ? Icons.url("wifi-high", Theme.muted) : ""
@@ -386,7 +288,7 @@ Column {
         value: ""
     }
     // The network you are on: click for what can be done to it.
-    Line {
+    NetworkAction {
         visible: root.list && root.enabled_ && root.wifiName !== ""
         icon: Icons.url("wifi-high", Theme.text)
         label: root.current
@@ -394,13 +296,13 @@ Column {
         caret: root.managing ? "caret-up" : "caret-down"
         onPicked: root.managing = !root.managing
     }
-    Line {
+    NetworkAction {
         visible: root.list && root.enabled_ && root.wifiName !== "" && root.managing
         icon: ""
         label: "Disconnect"
         onPicked: root.disconnect()
     }
-    Line {
+    NetworkAction {
         visible: root.list && root.enabled_ && root.wifiName !== "" && root.managing
         icon: ""
         danger: root.forgetting
@@ -464,95 +366,9 @@ Column {
     }
     Repeater {
         model: root.list && root.enabled_ ? root.networks.filter(x => x.name !== root.current) : []
-        Column {
-            id: entry
-            required property var modelData
-            readonly property string name: modelData.name
+        NetworkEntry {
+            net: root
             width: root.width
-            spacing: Theme.space
-
-            Rectangle {
-                width: parent.width
-                height: 40
-                radius: Theme.radius
-                color: hover.containsMouse ? Theme.surface : "transparent"
-                Image {
-                    id: mark
-                    x: Theme.space
-                    anchors.verticalCenter: parent.verticalCenter
-                    sourceSize: Qt.size(18, 18)
-                    source: Icons.url("wifi-high", Theme.text)
-                    opacity: 0.4 + 0.6 * Math.min(entry.modelData.signal / 70, 1)
-                }
-                Text {
-                    anchors.left: mark.right
-                    anchors.leftMargin: Theme.space * 1.5
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width * 0.6
-                    elide: Text.ElideRight
-                    text: entry.name
-                    textFormat: Text.PlainText
-                    color: Theme.text
-                    font.family: Theme.font
-                    font.pixelSize: Theme.fontSize
-                }
-                Text {
-                    anchors.right: parent.right
-                    anchors.rightMargin: Theme.space * 1.5
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: root.joining === entry.name ? "Connecting\u2026"
-                        : entry.modelData.secured ? "Password" : "Open"
-                    color: Theme.muted
-                    font.family: Theme.font
-                    font.pixelSize: Theme.smallFontSize
-                }
-                MouseArea {
-                    id: hover
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.pick(entry.modelData)
-                }
-            }
-            Rectangle {
-                visible: root.asking === entry.name
-                width: parent.width
-                height: 40
-                radius: Theme.radius
-                color: Theme.surface
-                TextInput {
-                    id: password
-                    anchors.fill: parent
-                    anchors.margins: Theme.space * 1.5
-                    verticalAlignment: TextInput.AlignVCenter
-                    echoMode: TextInput.Password
-                    color: Theme.text
-                    font.family: Theme.font
-                    font.pixelSize: Theme.fontSize
-                    onVisibleChanged: if (visible)
-                        forceActiveFocus()
-                    onAccepted: if (text !== "") {
-                        root.join(entry.modelData, text);
-                        text = "";
-                    }
-                }
-                Text {
-                    anchors.fill: password
-                    verticalAlignment: Text.AlignVCenter
-                    visible: password.text === ""
-                    text: "Type the password, then press Enter"
-                    color: Theme.muted
-                    font.family: Theme.font
-                    font.pixelSize: Theme.fontSize
-                }
-            }
-            Text {
-                visible: root.failed === entry.name
-                text: "Could not connect. Check the password and try again."
-                color: Theme.danger
-                font.family: Theme.font
-                font.pixelSize: Theme.smallFontSize
-            }
         }
     }
 }
