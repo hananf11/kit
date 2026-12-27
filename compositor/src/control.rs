@@ -1,7 +1,7 @@
 //! Workspaces, and the socket the shell and `kit` talk to.
 //!
 //! One request per connection, ending in a newline; words are separated by NUL:
-//! `lock`, `logout`, `menu`, `volume up|down|mute|mic-mute`, `watch`, `scale FACTOR`, `input KEY VALUE`, `status-width PIXELS`, `monitor plug|unplug [WIDTH HEIGHT]` (nested only, millimetres), `main-screen NAME`, `screen-place NAME X Y`, `identify`, `workspace N`, `move N`, `focus ID`, `present APP`, `close ID`, `spawn PROGRAM ARGS..`.
+//! `lock`, `logout`, `menu`, `volume up|down|mute|mic-mute`, `watch`, `scale FACTOR`, `input KEY VALUE`, `status-width PIXELS`, `monitor plug|unplug [WIDTH]` (nested only, pixels), `main-screen NAME`, `screen-place NAME X Y`, `identify`, `workspace N`, `move N`, `focus ID`, `present APP`, `close ID`, `spawn PROGRAM ARGS..`.
 //! `watch` keeps the connection open and sends a line of JSON whenever something changes.
 
 use std::{
@@ -101,7 +101,7 @@ impl Demo {
                 let size = s.output.current_mode().map(|m| m.size).unwrap_or_default();
                 let at = self.geometry(i);
                 format!(
-                    r#"{{"name":{},"width":{},"height":{},"x":{},"y":{},"logicalWidth":{},"logicalHeight":{},"mmWidth":{},"mmHeight":{},"main":{}}}"#,
+                    r#"{{"name":{},"width":{},"height":{},"x":{},"y":{},"logicalWidth":{},"logicalHeight":{},"main":{}}}"#,
                     quote(&s.output.name()),
                     size.w,
                     size.h,
@@ -109,8 +109,6 @@ impl Demo {
                     at.loc.y,
                     at.size.w,
                     at.size.h,
-                    s.output.physical_properties().size.w,
-                    s.output.physical_properties().size.h,
                     i == main
                 )
             })
@@ -209,9 +207,8 @@ impl Demo {
             }
             ("monitor", _) => {
                 let plugged = words.get(1) == Some(&"plug");
-                let millimetres = |i: usize| words.get(i).and_then(|w| w.parse().ok());
-                let size = millimetres(2).zip(millimetres(3)).unwrap_or_default();
-                if !self.pretend_screen(plugged, size) {
+                let width = words.get(2).and_then(|w| w.parse().ok());
+                if !self.pretend_screen(plugged, width) {
                     return;
                 }
             }

@@ -137,6 +137,8 @@ pub(crate) struct Demo {
     pub(crate) main_screen: Option<String>,
     /// The nested window's size, which its screens are cut from.
     pub(crate) window_size: smithay::utils::Size<i32, Physical>,
+    /// The pretend second screen's share of it, when it is not an equal one.
+    pub(crate) second_width: Option<i32>,
     pub(crate) popups: PopupManager,
     pub(crate) windows: Vec<Win>, // bottom to top; the last one is focused
     pub(crate) workspace: usize,
@@ -219,6 +221,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         screens: vec![],
         main_screen: screens::saved_main(),
         window_size: Default::default(),
+        second_width: None,
         popups: PopupManager::default(),
         windows: vec![],
         locked: false,

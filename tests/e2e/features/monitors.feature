@@ -54,3 +54,9 @@ Feature: More than one monitor
     When a second monitor is plugged in
     And I drag the second screen to the left in settings
     Then the second screen is on the left
+
+  Scenario: a screen with fewer pixels is drawn smaller
+    Given a desktop with one screen
+    When a smaller monitor is plugged in
+    And I open the display settings
+    Then its box is about half the size of the first

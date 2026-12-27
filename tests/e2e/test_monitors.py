@@ -23,10 +23,10 @@ SURFACE = "#35303F"
 FILL = "#F6B76B"
 
 
-def monitor(desktop, what):
+def monitor(desktop, what, *width):
     with socket.socket(socket.AF_UNIX) as sock:
         sock.connect(str(desktop.run_dir / f"kit-{desktop.inner}.sock"))
-        sock.sendall(f"monitor\0{what}\n".encode())
+        sock.sendall(("\0".join(["monitor", what, *width]) + "\n").encode())
         assert sock.recv(8) == b"ok\n"
 
 
@@ -201,14 +201,19 @@ def window_left(desktop):
     wait("the window to travel with its screen", lambda: window(desktop)[0] < HALF)
 
 
-@when("I drag the second screen to the left in settings")
-def drag_in_settings(desktop):
+@when("I open the display settings")
+def display_settings(desktop):
     desktop.press("KEY_LEFTALT", "KEY_S")
     wait("the settings window", lambda: window(desktop), 30)
     wait("it to settle", desktop.settled, 30)
-    # The Display page, then the second box dragged well past the first.
-    desktop.click(188, 277)
+    # The Display tab, wherever the window has opened.
+    desktop.click(window(desktop)[0] + 44, 277)
     wait("the page", desktop.settled, 30)
+
+
+@when("I drag the second screen to the left in settings")
+def drag_in_settings(desktop):
+    display_settings(desktop)
     box = desktop.find(SURFACE, "180x150+305+320", 500)
     desktop.drag(box, (box[0] - 120, box[1]))
 
@@ -221,3 +226,21 @@ def second_left(desktop):
     wait("the places", places.exists)
     where = dict(line.split()[:2] for line in places.read_text().splitlines())
     assert int(where["second"]) < int(where["winit"])
+
+
+@when("a smaller monitor is plugged in")
+def plug_smaller(desktop):
+    # A third of the test screen, so the first has twice its width.
+    monitor(desktop, "plug", "427")
+    wait("a second bar", lambda: desktop.logged("ns=kit-bar") == 2, 30)
+    wait("both screens to settle", desktop.settled, 30)
+
+
+@then("its box is about half the size of the first")
+def smaller(desktop):
+    # Where the two boxes are drawn: under the text, above the Identify button.
+    left, top = window(desktop)[0], 344
+    area = f"320x104+{left + 180}+{top}"
+    small, main = desktop.pixels(SURFACE, area), desktop.pixels(FILL, area)
+    assert small > 200, "the second screen's box is not drawn"
+    assert 1.5 < main / small < 3, f"not sized by resolution: {main} against {small}"

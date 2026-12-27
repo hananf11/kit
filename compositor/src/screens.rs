@@ -232,11 +232,16 @@ impl Demo {
     /// Nested in another desktop, the screens are equal slices of the one window.
     pub(crate) fn share_window(&mut self, window: Size<i32, Physical>) {
         let count = self.screens.len() as i32;
-        let mode = OutMode {
-            size: (window.w / count, window.h).into(),
-            refresh: NESTED_REFRESH,
-        };
-        for output in self.outputs() {
+        for (i, output) in self.outputs().into_iter().enumerate() {
+            let width = match self.second_width {
+                Some(second) if i == 0 => window.w - second,
+                Some(second) => second,
+                None => window.w / count,
+            };
+            let mode = OutMode {
+                size: (width, window.h).into(),
+                refresh: NESTED_REFRESH,
+            };
             output.change_current_state(Some(mode), Some(Transform::Flipped180), None, None);
             output.set_preferred(mode);
         }
@@ -245,7 +250,7 @@ impl Demo {
     }
 
     /// Stands in for plugging a monitor in or out, when there is no real one to pull.
-    pub(crate) fn pretend_screen(&mut self, plugged: bool) -> bool {
+    pub(crate) fn pretend_screen(&mut self, plugged: bool, width: Option<i32>) -> bool {
         if self.drm.is_some() {
             return false;
         }
@@ -263,6 +268,7 @@ impl Demo {
         } else if !self.remove_screen(1) {
             return false;
         }
+        self.second_width = width.filter(|w| plugged && (1..self.window_size.w).contains(w));
         self.share_window(self.window_size);
         true
     }
