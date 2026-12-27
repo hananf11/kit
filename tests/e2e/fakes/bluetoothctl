@@ -1,10 +1,15 @@
 #!/bin/sh
 # A Bluetooth adapter that is on or off, kept in a marker file so a switch survives between calls.
+# One device is paired, "Headphones"; connecting to it is recorded in the same marker style.
 echo "bluetoothctl $*" >>"$KIT_FAKES_LOG"
 off="$KIT_FAKES_LOG.bt-off"
+connected="$KIT_FAKES_LOG.bt-connected"
 case "$*" in
   "show")
     if [ -e "$off" ]; then echo "Powered: no"; else echo "Powered: yes"; fi ;;
   "power off") touch "$off"; echo "Changing power off succeeded" ;;
   "power on") rm -f "$off"; echo "Changing power on succeeded" ;;
+  "devices Paired") echo "Device 41:42:43:44:45:46 Headphones" ;;
+  "connect 41:42:43:44:45:46") touch "$connected"; echo "Connection successful" ;;
+  "disconnect 41:42:43:44:45:46") rm -f "$connected"; echo "Successful disconnected" ;;
 esac
