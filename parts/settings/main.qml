@@ -22,6 +22,8 @@ FloatingWindow {
     property var themes: []
     // The display's scale, as the compositor reports it.
     property real scale: 1
+    // Keyboard and touchpad settings, from the compositor too.
+    property var input: ({})
     Process {
         command: [root.kit, "watch"]
         running: true
@@ -30,6 +32,8 @@ FloatingWindow {
                 const message = JSON.parse(line);
                 if (message.scale)
                     root.scale = message.scale;
+                if (message.input)
+                    root.input = message.input;
             }
         }
     }
@@ -48,7 +52,7 @@ FloatingWindow {
     function pageOf(part) {
         return part === "wallpaper" || part === "bar" || part === "motion" ? "Appearance" : part[0].toUpperCase() + part.slice(1);
     }
-    readonly property var pages: Array.from(new Set(["Appearance", "Display", "Sound", "Network"]
+    readonly property var pages: Array.from(new Set(["Appearance", "Display", "Sound", "Network", "Keyboard", "Touchpad"]
         .concat(root.settings.map(s => root.pageOf(s.part)))))
     // The file setting whose pictures are being chosen, if any.
     property var picking: null
@@ -211,6 +215,17 @@ FloatingWindow {
                 active: root.page === "Network"
                 visible: active
                 Component.onCompleted: setSource("NetworkPage.qml", { app: root })
+            }
+
+            Repeater {
+                model: ["Keyboard", "Touchpad"]
+                Loader {
+                    required property string modelData
+                    width: page.width
+                    active: root.page === modelData
+                    visible: active
+                    Component.onCompleted: setSource(modelData + "Page.qml", { app: root })
+                }
             }
 
             Column {

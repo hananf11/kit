@@ -3,6 +3,7 @@
 //! title bars, wlr layer-shell, ext-foreign-toplevel-list and ext-session-lock.
 mod control;
 mod cursor;
+mod devices;
 mod drm;
 mod handlers;
 mod input;
@@ -166,6 +167,9 @@ pub(crate) struct Demo {
     )>,
     pub(crate) grab: Option<Grab>,
     pub(crate) log_ptr: bool,
+    pub(crate) input: devices::Input,
+    /// Mice and touchpads of a real session, so a changed setting reaches them.
+    pub(crate) pointers: Vec<smithay::reexports::input::Device>,
     /// Lock after this long without input; `None` turns auto-lock off.
     pub(crate) idle_limit: Option<Duration>,
     pub(crate) last_input: Instant,
@@ -251,6 +255,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         grab: None,
         snap: None,
         log_ptr: std::env::var_os("KIT_LOG_POINTER").is_some(),
+        input: Default::default(),
+        pointers: Vec::new(),
         idle_limit: match std::env::var("KIT_IDLE_LOCK_SECS")
             .ok()
             .and_then(|v| v.parse().ok())
@@ -327,6 +333,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
         output.set_preferred(mode);
         state.restore_scale(1.0);
+        state.restore_input();
         let mut tracker = OutputDamageTracker::from_output(&output);
         handle.insert_source(winit_source, move |event, _, s| match event {
             WinitEvent::Resized { size, .. } => {

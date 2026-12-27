@@ -1,7 +1,7 @@
 //! Workspaces, and the socket the shell and `kit` talk to.
 //!
 //! One request per connection, ending in a newline; words are separated by NUL:
-//! `lock`, `logout`, `menu`, `volume up|down|mute|mic-mute`, `watch`, `scale FACTOR`, `workspace N`, `move N`, `focus ID`, `present APP`, `close ID`, `spawn PROGRAM ARGS..`.
+//! `lock`, `logout`, `menu`, `volume up|down|mute|mic-mute`, `watch`, `scale FACTOR`, `input KEY VALUE`, `workspace N`, `move N`, `focus ID`, `present APP`, `close ID`, `spawn PROGRAM ARGS..`.
 //! `watch` keeps the connection open and sends a line of JSON whenever something changes.
 
 use std::{
@@ -89,9 +89,10 @@ impl Demo {
             .collect();
         // The dock lists windows in the order they were opened, not stacking order.
         format!(
-            r#"{{"workspace":{},"scale":{},"windows":[{}]}}"#,
+            r#"{{"workspace":{},"scale":{},"input":{},"windows":[{}]}}"#,
             self.workspace + 1,
             self.scale(),
+            self.input.json(),
             windows.join(",")
         )
     }
@@ -160,6 +161,15 @@ impl Demo {
             ("scale", _) => {
                 let factor = words.get(1).and_then(|w| w.parse().ok());
                 if !factor.is_some_and(|f| self.choose_scale(f)) {
+                    return;
+                }
+            }
+            ("input", _) => {
+                let done = match words.get(1..3) {
+                    Some([key, value]) => self.choose_input(key, value),
+                    _ => false,
+                };
+                if !done {
                     return;
                 }
             }

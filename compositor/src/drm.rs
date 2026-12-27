@@ -124,6 +124,7 @@ pub fn start(
         ((dpi / 170.0 * 4.0).round() / 4.0).clamp(1.0, 3.0)
     });
     state.restore_scale(dense);
+    state.restore_input();
 
     let render_formats = renderer.egl_context().dmabuf_render_formats().clone();
     let mut manager = Manager::new(
@@ -185,6 +186,11 @@ pub fn start(
     handle.insert_source(
         LibinputInputBackend::new(libinput.clone()),
         |event, _, s| match event {
+            InputEvent::DeviceAdded { mut device } => {
+                s.input.configure(&mut device);
+                s.pointers.push(device);
+            }
+            InputEvent::DeviceRemoved { device } => s.pointers.retain(|d| *d != device),
             InputEvent::Keyboard { event } => {
                 s.key(event.key_code(), event.state(), Event::time(&event))
             }
