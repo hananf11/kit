@@ -346,13 +346,14 @@ Row {
                         width: parent.width
                         height: root.switchRow
                         Image {
-                            x: Theme.space
+                            x: Theme.space * 1.5
                             anchors.verticalCenter: parent.verticalCenter
-                            sourceSize: Qt.size(18, 18)
+                            sourceSize: Qt.size(root.iconSize, root.iconSize)
                             source: Icons.url(network.bluetoothOn ? "bluetooth" : "bluetooth-slash", Theme.text)
                         }
                         Text {
-                            x: Theme.space * 4
+                            // Where every other row's name starts.
+                            x: Theme.space * 3 + root.iconSize
                             anchors.verticalCenter: parent.verticalCenter
                             text: "Bluetooth"
                             color: Theme.text

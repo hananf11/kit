@@ -7,7 +7,7 @@ from pytest_bdd import given, scenarios, then, when
 scenarios("features/drives.feature")
 
 # The drives row, the first eject button under it, and the last once scrolled to the end.
-DRIVES, EJECT, LAST = (1060, 207), (1232, 249), (1232, 417)
+DRIVES, EJECT, LAST = (1060, 271), (1254, 313), (1254, 481)
 
 
 def open_menu(desktop):
@@ -50,7 +50,7 @@ def many(desktop):
 
 @when("I scroll to the last drive and eject it")
 def last(desktop):
-    desktop.move(1100, 330)
+    desktop.move(1100, 390)
     desktop.scroll(30)
     time.sleep(1)
     desktop.click(*LAST)
@@ -67,19 +67,19 @@ def sixth(desktop):
 
 @then("Settings is still just below the drives")
 def bounded(desktop):
-    desktop.click(1060, 459)
+    desktop.click(1060, 523)
     wait("the settings window", lambda: desktop.logged("window at"), 30)
 
 
 @when("I open the power options while the drives are open")
 def power(desktop):
-    desktop.click(1060, 363)
+    desktop.click(1060, 427)
     time.sleep(1)
 
 
 @then("the drives close and Sleep can be chosen")
 def sleep(desktop):
-    desktop.click(1060, 351)
+    desktop.click(1060, 415)
     wait("sleep", lambda: desktop.asked("systemctl suspend"), 10)
 
 
