@@ -118,6 +118,9 @@ class Desktop:
         # kitty would announce its own updates, with a notification that covers what a test clicks.
         (self.home / ".config/kitty").mkdir(parents=True)
         (self.home / ".config/kitty/kitty.conf").write_text("update_check_interval 0\nconfirm_os_window_close 0\n")
+        self.fakes = self.dir / "fakes.log"
+        self.env["KIT_FAKES_LOG"] = str(self.fakes)
+        self.env["PATH"] = f"{REPO}/tests/e2e/fakes:{self.env['PATH']}"
         self.ipc = self.run_dir / "test.sock"
         self.inner = ""
 
@@ -193,6 +196,10 @@ class Desktop:
 
     def text(self):
         return self.log.read_text(errors="replace") if self.log.exists() else ""
+
+    def asked(self, needle):
+        """Whether Kit has run a system tool in this way."""
+        return self.fakes.exists() and needle in self.fakes.read_text()
 
     def logged(self, needle):
         return self.text().count(needle)

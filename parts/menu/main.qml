@@ -33,7 +33,7 @@ Scope {
     property var windows: []
     readonly property var actions: [
         { name: "Terminal", symbol: "terminal-window", hint: "Alt+Enter", words: "shell console kitty", run: ["spawn", "kitty"] },
-        { name: "Kit settings", symbol: "gear", hint: "Alt+S", words: "theme wallpaper preferences", run: ["spawn", root.kit, "open", "settings"] },
+        { name: "Kit settings", symbol: "gear", hint: "Alt+S", words: "theme wallpaper preferences", shell: [root.kit, "open", "settings"] },
         { name: "Lock screen", symbol: "lock", hint: "Alt+L", words: "away", run: ["lock"] }
     ]
     // Actions first, then apps; a name that starts with what was typed wins.
@@ -61,7 +61,7 @@ Scope {
             return;
         root.shown = false;
         // The compositor starts it, so apps do not inherit the shell's environment.
-        Quickshell.execDetached([root.kit].concat(entry.run));
+        Quickshell.execDetached(entry.shell ?? [root.kit].concat(entry.run));
     }
 
     LazyLoader {

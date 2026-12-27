@@ -2,6 +2,7 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 import "../theme/theme.js" as Theme
+import "../controls"
 
 // Kit's settings window. It knows nothing about particular parts: it draws whatever
 // `kit settings --json` describes, and changes it through the same commands you can type, so every
@@ -20,6 +21,13 @@ FloatingWindow {
     property var themes: []
     property var options: ({})
     property string status: ""
+    property string page: Quickshell.env("KIT_PAGE") || "Appearance"
+    // A part's settings are on its own page, except the two that are about looks.
+    function pageOf(part) {
+        return part === "wallpaper" || part === "bar" ? "Appearance" : part[0].toUpperCase() + part.slice(1);
+    }
+    readonly property var pages: Array.from(new Set(["Appearance", "Display", "Sound", "Network"]
+        .concat(root.settings.map(s => root.pageOf(s.part)))))
     // The file setting whose pictures are being chosen, if any.
     property var picking: null
     property bool failed: false
@@ -114,50 +122,48 @@ FloatingWindow {
         }
     }
 
-    component Thumbnail: Rectangle {
-        id: thumbnail
-        property string path: ""
-        property bool selected: false
-        signal picked
-        radius: Theme.radius
-        color: Theme.surface
-        Label {
-            anchors.centerIn: parent
-            visible: image.status === Image.Error
-            text: "Cannot show this one"
-            color: Theme.muted
-        }
-        Image {
-            id: image
-            anchors.fill: parent
-            anchors.margins: 3
-            // Decoded small and off the drawing thread: wallpapers are often 4K or larger.
-            source: thumbnail.path ? "file://" + encodeURI(thumbnail.path).replace(/#/g, "%23") : ""
-            sourceSize.width: 320
-            asynchronous: true
-            fillMode: Image.PreserveAspectCrop
-            clip: true
-        }
-        Rectangle {
-            anchors.fill: parent
-            radius: parent.radius
-            color: "transparent"
-            border.width: thumbnail.selected || pointer.containsMouse ? 3 : 0
-            border.color: thumbnail.selected ? Theme.accent : Theme.muted
-        }
-        MouseArea {
-            id: pointer
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: thumbnail.picked()
+    Column {
+        id: sidebar
+        x: Theme.space
+        y: 3 * Theme.space
+        width: 140
+        spacing: 2
+        Repeater {
+            model: root.pages
+            Rectangle {
+                id: tab
+                required property string modelData
+                width: sidebar.width
+                height: 36
+                radius: Theme.radius
+                color: root.page === modelData || over.containsMouse ? Theme.surface : "transparent"
+                Label {
+                    x: Theme.space * 1.5
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: tab.modelData
+                    font.weight: root.page === tab.modelData ? Font.Bold : Font.Normal
+                }
+                MouseArea {
+                    id: over
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        root.page = tab.modelData;
+                        root.picking = null;
+                        flick.contentY = 0;
+                    }
+                }
+            }
         }
     }
 
     Flickable {
+        id: flick
         visible: !root.picking
         anchors.fill: parent
         anchors.margins: 3 * Theme.space
+        anchors.leftMargin: sidebar.width + 4 * Theme.space
         anchors.bottomMargin: footer.height + 2 * Theme.space
         contentHeight: page.height
         clip: true
@@ -168,7 +174,67 @@ FloatingWindow {
             width: parent.width
             spacing: 3 * Theme.space
 
+            Label {
+                text: root.page
+                font.pixelSize: Theme.fontSize * 1.6
+                font.weight: Font.Bold
+            }
+
+            Loader {
+                width: parent.width
+                active: root.page === "Display"
+                visible: active
+                sourceComponent: Column {
+                    spacing: Theme.space
+                    Brightness {
+                        id: brightness
+                        width: parent.width
+                    }
+                    Label {
+                        visible: !brightness.available
+                        text: "This screen\u2019s brightness cannot be changed from here."
+                        color: Theme.muted
+                    }
+                }
+            }
+            Loader {
+                width: parent.width
+                active: root.page === "Sound"
+                visible: active
+                sourceComponent: Column {
+                    Sound {
+                        id: speakers
+                        width: parent.width
+                        outputs: true
+                    }
+                    Label {
+                        visible: !speakers.available
+                        text: "No sound system is answering."
+                        color: Theme.muted
+                    }
+                }
+            }
+            Loader {
+                width: parent.width
+                active: root.page === "Network"
+                visible: active
+                sourceComponent: Column {
+                    spacing: Theme.space
+                    Choice {
+                        visible: wifi.available
+                        text: wifi.enabled_ ? "Turn Wi-Fi off" : "Turn Wi-Fi on"
+                        onPicked: wifi.power(!wifi.enabled_)
+                    }
+                    Network {
+                        id: wifi
+                        width: parent.width
+                        list: true
+                    }
+                }
+            }
+
             Column {
+                visible: root.page === "Appearance"
                 width: parent.width
                 spacing: Theme.space
                 Label {
@@ -198,6 +264,7 @@ FloatingWindow {
                     required property var modelData
                     required property int index
                     readonly property string name: modelData.part + " " + modelData.key
+                    visible: root.pageOf(modelData.part) === root.page
                     function set(value) {
                         root.run(["set", modelData.part, modelData.key, String(value)], modelData.label.toLowerCase());
                     }
@@ -314,6 +381,7 @@ FloatingWindow {
         visible: root.picking !== null
         anchors.fill: parent
         anchors.margins: 3 * Theme.space
+        anchors.leftMargin: sidebar.width + 4 * Theme.space
         anchors.bottomMargin: footer.height + 2 * Theme.space
         focus: visible
         Keys.onEscapePressed: root.picking = null

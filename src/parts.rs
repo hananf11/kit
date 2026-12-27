@@ -41,6 +41,24 @@ pub const BUILTINS: &[(&str, &[File])] = &[
         ],
     ),
     (
+        "controls",
+        &[
+            ("part.toml", include_bytes!("../parts/controls/part.toml")),
+            ("qmldir", include_bytes!("../parts/controls/qmldir")),
+            ("Slider.qml", include_bytes!("../parts/controls/Slider.qml")),
+            (
+                "Brightness.qml",
+                include_bytes!("../parts/controls/Brightness.qml"),
+            ),
+            ("Sound.qml", include_bytes!("../parts/controls/Sound.qml")),
+            (
+                "Network.qml",
+                include_bytes!("../parts/controls/Network.qml"),
+            ),
+            ("CHANGES.md", include_bytes!("../parts/controls/CHANGES.md")),
+        ],
+    ),
+    (
         "bar",
         &[
             ("part.toml", include_bytes!("../parts/bar/part.toml")),
@@ -61,6 +79,11 @@ pub const BUILTINS: &[(&str, &[File])] = &[
         &[
             ("part.toml", include_bytes!("../parts/settings/part.toml")),
             ("main.qml", include_bytes!("../parts/settings/main.qml")),
+            ("qmldir", include_bytes!("../parts/settings/qmldir")),
+            (
+                "Thumbnail.qml",
+                include_bytes!("../parts/settings/Thumbnail.qml"),
+            ),
             ("CHANGES.md", include_bytes!("../parts/settings/CHANGES.md")),
         ],
     ),

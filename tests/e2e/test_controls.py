@@ -1,0 +1,69 @@
+import time
+
+from desktop import wait
+from pytest_bdd import given, parsers, scenarios, then, when
+
+scenarios("features/controls.feature")
+
+# Rows of the status menu on the 1280x800 test screen.
+SLIDERS = {"brightness": 63, "volume": 99}
+SETTINGS, POWER, SLEEP = 171, 243, 279
+CHANGES = {
+    "set brightness": "brightnessctl -q -c backlight set",
+    "set the volume": "pactl set-sink-volume",
+    "sleep": "systemctl suspend",
+}
+
+
+@given("a desktop with the status menu open")
+def menu_open(desktop):
+    closed = desktop.screenshot()
+    desktop.click(1250, 18)
+    wait("the menu", lambda: desktop.difference(closed, desktop.screenshot(), "270x180+1000+46") > 4000)
+    wait("the menu to fill", desktop.settled)
+
+
+@when(parsers.parse("I click along the {control} slider"))
+def slide(desktop, control):
+    desktop.click(1180, SLIDERS[control])
+
+
+@then(parsers.parse("Kit asks the system to {change}"))
+def asked(desktop, change):
+    wait(change, lambda: desktop.asked(CHANGES[change]), 10)
+
+
+@when("I click Settings")
+def settings(desktop):
+    desktop.click(1060, SETTINGS)
+
+
+@then("the settings window opens")
+def opened(desktop):
+    wait("the settings window", lambda: desktop.logged("window at"), 30)
+
+
+@when("I open the power options and choose Sleep")
+def sleep(desktop):
+    desktop.click(1060, POWER)
+    time.sleep(1)
+    desktop.click(1060, SLEEP)
+
+
+@when(parsers.parse('I open the network page and join "{name}" with a password'))
+def join(desktop, name):
+    wait("the settings window", lambda: desktop.logged("window at"), 30)
+    time.sleep(3)
+    desktop.click(350, 340)
+    wait("the list of networks", lambda: desktop.asked("device wifi list"), 15)
+    time.sleep(2)
+    desktop.click(522, 332)
+    time.sleep(1)
+    desktop.type("secret")
+    desktop.press("KEY_ENTER")
+
+
+@then("the password reaches the network tool without appearing in its arguments")
+def joined(desktop):
+    wait("the password", lambda: desktop.asked("password on stdin: secret"), 15)
+    assert not desktop.asked("connect Cafe Kit secret")

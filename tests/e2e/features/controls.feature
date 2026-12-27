@@ -1,0 +1,27 @@
+Feature: Controls in the status menu and settings
+
+  Scenario Outline: the sliders change the real setting
+    Given a desktop with the status menu open
+    When I click along the <control> slider
+    Then Kit asks the system to <change>
+
+    Examples:
+      | control    | change          |
+      | brightness | set brightness  |
+      | volume     | set the volume  |
+
+  Scenario: the settings button opens settings
+    Given a desktop with the status menu open
+    When I click Settings
+    Then the settings window opens
+
+  Scenario: sleeping from the power options
+    Given a desktop with the status menu open
+    When I open the power options and choose Sleep
+    Then Kit asks the system to sleep
+
+  Scenario: joining a Wi-Fi network with a password
+    Given a desktop with the status menu open
+    When I click Settings
+    And I open the network page and join "Cafe Kit" with a password
+    Then the password reaches the network tool without appearing in its arguments

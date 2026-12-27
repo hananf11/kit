@@ -29,6 +29,8 @@ enum Command {
     Run,
     /// Lock the screen
     Lock,
+    /// End the Kit session
+    Logout,
     /// Open or close the action menu
     Menu,
     /// Switch to a workspace, 1 to 9
@@ -144,6 +146,7 @@ fn in_session(command: &Command) -> Option<Result<()>> {
     let number = |verb: &str, n: u32| run::request(&[verb, &n.to_string()]);
     Some(match command {
         Command::Lock => run::request(&["lock"]),
+        Command::Logout => run::request(&["logout"]),
         Command::Menu => run::request(&["menu"]),
         Command::Watch => run::watch(),
         Command::Workspace { number: n } => number("workspace", u32::from(*n)),
@@ -181,6 +184,7 @@ fn main() -> Result<()> {
         | Command::Open { .. }
         | Command::Options { .. }
         | Command::Lock
+        | Command::Logout
         | Command::Menu
         | Command::Watch
         | Command::Workspace { .. }

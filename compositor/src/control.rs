@@ -1,7 +1,7 @@
 //! Workspaces, and the socket the shell and `kit` talk to.
 //!
 //! One request per connection, ending in a newline; words are separated by NUL:
-//! `lock`, `menu`, `watch`, `workspace N`, `move N`, `focus ID`, `close ID`, `spawn PROGRAM ARGS..`.
+//! `lock`, `logout`, `menu`, `watch`, `workspace N`, `move N`, `focus ID`, `close ID`, `spawn PROGRAM ARGS..`.
 //! `watch` keeps the connection open and sends a line of JSON whenever something changes.
 
 use std::{
@@ -129,6 +129,7 @@ impl Demo {
             // Nothing but locking works while locked.
             _ if self.locked => return,
             ("menu", _) => self.toggle_menu(),
+            ("logout", _) => self.signal.stop(),
             ("workspace", Some(n)) if n >= 1 => self.switch_workspace(n - 1),
             ("move", Some(n)) if n >= 1 => self.move_to_workspace(n - 1),
             ("focus", Some(id)) => self.focus_window(id as u32),

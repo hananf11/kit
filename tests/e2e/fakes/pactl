@@ -1,0 +1,8 @@
+#!/bin/sh
+echo "pactl $*" >>"$KIT_FAKES_LOG"
+case "$*" in
+  get-default-sink) echo speakers ;;
+  "get-sink-volume @DEFAULT_SINK@") echo "Volume: front-left: 26214 / 40% / -23.88 dB" ;;
+  "get-sink-mute @DEFAULT_SINK@") echo "Mute: no" ;;
+  "-f json list sinks") echo '[{"name":"speakers","description":"Speakers"},{"name":"headset","description":"Headset"}]' ;;
+esac

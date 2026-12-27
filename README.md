@@ -125,7 +125,7 @@ A scan with no findings is not proof that code is harmless.
 - One update per part and per release. Updates that depend on each other, and parts added by a newer release, are not handled yet.
 - No maximise or fullscreen, and no notification history.
 - No tap-to-click or display scaling.
-- No volume, brightness, network or battery controls.
+- Brightness, sound and Wi-Fi need `brightnessctl`, `pactl` and `nmcli`; there are no Bluetooth or power controls.
 - On a real screen: one screen only, no sign-in entry, and no lock on suspend or lid close.
 - Kit's compositor has no `kit safe` shortcut yet, and X11 apps do not run.
 
