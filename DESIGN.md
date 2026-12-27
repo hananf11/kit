@@ -25,6 +25,13 @@ Warm, friendly and calm. The shell should be quieter than the apps on screen.
 - **Now first, then the rest:** show what is connected or in use at once, never behind a search. While something is loading, say so with a spinner and words.
 - **Menus stay short:** a control gets one row when closed. Its details open below on click, only one section is open at a time, and an open section scrolls after about four items. The menu draws the row and limits the height, so a new control cannot break this.
 - **Power:** such a section; restart and shut down ask twice.
+- **Every way in has a way out:** whatever can be turned on, joined or connected can be turned off, left or forgotten from the same place. A connected network's row offers Disconnect and Forget; a mounted drive offers Eject.
+- **A list of choices gets its own page:** a menu row that leads to something you pick from (Wi-Fi networks, Bluetooth devices) opens a page in place, with a title and a back arrow. A section that expands below is for a handful of options; a window is for things you rarely change. The caret says which.
+- **The current thing is the one you can act on:** it sits first, is labelled with its state, and carries its actions (Disconnect, Forget). Other rows in the list are only ever "join".
+- **Say what happened:** a click answers at once, with progress while it works. A failure names the thing and says what to try next; nothing fails silently, and nothing shows a state it has not confirmed.
+- **On or off is a switch, a pick is a choice:** a button that flips between "Turn X on" and "Turn X off" is a switch in disguise. Use the switch.
+- **Empty and absent states are written:** no networks, no devices, no battery, no service. Say so in a line of muted text, or hide the control when it can never work; never leave a blank area.
+- **Names are the user's:** show a network or device by the name the user knows, never an internal profile name ("Home 1" for "Home").
 - **Notifications:** bottom right, clear of window buttons.
 - **Lock screen:** light text on the darkened photo in every theme (`Theme.onPhoto`).
 - **Keyboard:** anything focusable shows a ring.
