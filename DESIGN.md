@@ -23,6 +23,7 @@ Warm, friendly and calm. The shell should be quieter than the apps on screen.
 - **Keys answer on screen:** a key that changes a level shows it briefly, low in the middle, without taking focus or clicks.
 - **A workspace is its wallpaper and windows:** they move together; the bar stays put.
 - **Now first, then the rest:** show what is connected or in use at once, never behind a search. While something is loading, say so with a spinner and words.
+- **Switch audio from the menu:** the output and microphone can each be changed in the status menu, without opening Settings. A caret beside the slider opens the devices below; it appears only when there is more than one.
 - **Menus stay short:** a control gets one row when closed. Its details open below on click, only one section is open at a time, and an open section scrolls after about four items. The menu draws the row and limits the height, so a new control cannot break this.
 - **Power:** such a section; restart and shut down ask twice.
 - **Every way in has a way out:** whatever can be turned on, joined or connected can be turned off, left or forgotten from the same place. A connected network's row offers Disconnect and Forget; a mounted drive offers Eject.

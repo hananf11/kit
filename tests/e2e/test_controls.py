@@ -31,7 +31,7 @@ def menu_open(desktop):
 
 @when(parsers.parse("I click along the {control} slider"))
 def slide(desktop, control):
-    desktop.click(1180, SLIDERS[control])
+    desktop.click(1140, SLIDERS[control])
 
 
 @then(parsers.parse("Kit asks the system to {change}"))
@@ -227,3 +227,12 @@ def click_other(desktop):
 @then("nothing tried to join a network")
 def not_joined(desktop):
     assert not desktop.asked("device wifi connect")
+
+
+@when(parsers.parse("I choose the second {kind} from the menu"))
+def from_menu(desktop, kind):
+    slider = {"output": SLIDERS["volume"], "microphone": MICROPHONE}[kind]
+    desktop.click(1248, slider)
+    wait("the devices", desktop.settled)
+    # The first device is just under the slider, the second under that.
+    desktop.click(1100, slider + 72)

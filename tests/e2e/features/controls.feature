@@ -75,3 +75,13 @@ Feature: Controls in the status menu and settings
     When I click Settings
     And I open the network page and click where the first other network would be
     Then nothing tried to join a network
+
+  Scenario Outline: changing the audio device from the quick menu
+    Given a desktop with the status menu open
+    When I choose the second <kind> from the menu
+    Then Kit asks the system to use the <device>
+
+    Examples:
+      | kind       | device             |
+      | output     | headset            |
+      | microphone | headset microphone |

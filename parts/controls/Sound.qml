@@ -13,6 +13,10 @@ Column {
     property bool input: false
     // Offers a choice of device under the slider.
     property bool devices: false
+    // In the quick menu: a caret beside the slider opens the devices below it.
+    property bool menu: false
+    property bool open: false
+    signal toggled
     readonly property var chosen: sinks.find(d => d.name === current) ?? null
     readonly property string kind: input ? "source" : "sink"
     readonly property string standard: input ? "@DEFAULT_SOURCE@" : "@DEFAULT_SINK@"
@@ -73,7 +77,7 @@ Column {
     }
     function refresh() {
         levels.running = true;
-        if (root.devices)
+        if (root.devices || root.menu)
             list.running = true;
     }
     Timer {
@@ -89,8 +93,34 @@ Column {
         onTriggered: root.refresh()
     }
 
-    Slider {
+    Item {
         width: parent.width
+        height: slider.height
+        // Nothing to choose with a single device.
+        readonly property bool choice: root.menu && root.sinks.length > 1
+        Rectangle {
+            visible: parent.choice
+            anchors.right: parent.right
+            width: 32
+            height: parent.height
+            radius: Theme.radius
+            color: over.containsMouse ? Theme.surface : "transparent"
+            Image {
+                anchors.centerIn: parent
+                sourceSize: Qt.size(14, 14)
+                source: Icons.url(root.open ? "caret-up" : "caret-down", Theme.muted)
+            }
+            MouseArea {
+                id: over
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.toggled()
+            }
+        }
+    Slider {
+        id: slider
+        width: parent.width - (parent.choice ? 32 : 0)
         icon: root.icon
         value: root.shown
         onMoved: v => {
@@ -101,6 +131,40 @@ Column {
         onIconClicked: {
             root.muted = !root.muted;
             root.pactl(["set-" + root.kind + "-mute", root.standard, "toggle"]);
+        }
+    }
+    }
+    // Every device, the one in use ticked.
+    component Choices: Column {
+        id: options
+        signal chosen
+        Repeater {
+            model: root.sinks
+            Device {
+                required property var modelData
+                width: options.width
+                label: modelData.description
+                arrow: modelData.name === root.current ? Icons.url("check", Theme.accent) : ""
+                onPicked: {
+                    root.current = modelData.name;
+                    root.pactl(["set-default-" + root.kind, modelData.name]);
+                    // Last: closing may destroy the row running this.
+                    options.chosen();
+                }
+            }
+        }
+    }
+    Flickable {
+        visible: root.menu && root.open
+        width: root.width
+        height: visible ? Math.min(contentHeight, 216) : 0
+        contentHeight: below.height
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        Choices {
+            id: below
+            width: parent.width
+            onChosen: root.toggled()
         }
     }
     // A dropdown: the device in use, with the choices floating under it once clicked.
@@ -166,24 +230,10 @@ Column {
                 contentHeight: options.height
                 boundsBehavior: Flickable.StopAtBounds
                 clip: true
-                Column {
+                Choices {
                     id: options
                     width: parent.width
-                    Repeater {
-                        model: root.sinks
-                        Device {
-                            required property var modelData
-                            width: options.width
-                            label: modelData.description
-                            // The one in use is ticked.
-                            arrow: modelData.name === root.current ? Icons.url("check", Theme.accent) : ""
-                            onPicked: {
-                                root.current = modelData.name;
-                                root.pactl(["set-default-" + root.kind, modelData.name]);
-                                choices.close();
-                            }
-                        }
-                    }
+                    onChosen: choices.close()
                 }
             }
         }

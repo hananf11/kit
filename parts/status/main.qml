@@ -259,10 +259,16 @@ Row {
                     Sound {
                         id: sound
                         width: parent.width
+                        menu: true
+                        open: root.section === "output"
+                        onToggled: root.toggle("output")
                     }
                     Sound {
                         width: parent.width
                         input: true
+                        menu: true
+                        open: root.section === "microphone"
+                        onToggled: root.toggle("microphone")
                     }
                     Network {
                         id: network
