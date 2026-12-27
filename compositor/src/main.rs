@@ -42,6 +42,7 @@ use smithay::{
                 memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
                 solid::{SolidColorBuffer, SolidColorRenderElement},
                 surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree},
+                utils::RescaleRenderElement,
             },
             gles::GlesRenderer,
             utils::on_commit_buffer_handler,

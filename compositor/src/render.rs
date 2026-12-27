@@ -29,6 +29,8 @@ impl Demo {
                 self.windows.push(window);
             }
             1 => {
+                // Taken first: restoring sets the frame itself, so `layout` would see no change.
+                let shown = window.drawn().0;
                 match window.restore.take() {
                     Some((place, frame)) if window.place == Place::Max => {
                         (window.place, window.frame) = (place, frame)
@@ -38,6 +40,7 @@ impl Demo {
                         window.place = Place::Max;
                     }
                 }
+                Self::glide(&mut window, shown, self.animate);
                 self.windows.push(window);
             }
             // Lowest in the stack, so Alt+Tab brings it straight back.
@@ -250,19 +253,21 @@ impl Demo {
                         y: content_h / f64::from(geometry.size.h),
                     }
                 };
-            let content: Point<f64, Logical> = (
-                drawn.loc.x + f64::from(BORDER) - f64::from(geometry.loc.x) * fit.x,
-                drawn.loc.y + f64::from(TITLE) - f64::from(geometry.loc.y) * fit.y,
+            // Where the app's own area starts in the drawn frame. The stretch is around this point.
+            let corner: Point<f64, Logical> = (
+                drawn.loc.x + f64::from(BORDER),
+                drawn.loc.y + f64::from(TITLE),
             )
                 .into();
-            let at: Point<i32, Physical> = content.to_physical(factor).to_i32_round();
-            let picture = Scale {
-                x: factor * fit.x,
-                y: factor * fit.y,
-            };
+            let origin: Point<i32, Physical> = corner.to_physical(factor).to_i32_round();
+            let at = origin - geometry.loc.to_physical_precise_round(factor);
             out.extend(
                 w.window
-                    .render_elements::<Elem<GlesRenderer>>(r, at, picture, alpha),
+                    .render_elements::<WaylandSurfaceRenderElement<GlesRenderer>>(
+                        r, at, scale, alpha,
+                    )
+                    .into_iter()
+                    .map(|e| Elem::Scaled(RescaleRenderElement::from_element(e, origin, fit))),
             );
             // The frame, title bar and borders follow the same drawn rectangle.
             let d: Rectangle<i32, Logical> = Rectangle::new(

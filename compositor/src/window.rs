@@ -26,6 +26,8 @@ render_elements! {
     Surface = WaylandSurfaceRenderElement<R>,
     Mem = MemoryRenderBufferRenderElement<R>,
     Solid = SolidColorRenderElement,
+    // A window stretched while it changes size.
+    Scaled = RescaleRenderElement<WaylandSurfaceRenderElement<R>>,
 }
 
 #[derive(Clone, Copy, PartialEq)]

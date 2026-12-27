@@ -1,7 +1,10 @@
 //! Window animations: opening, moving and resizing to a new place, and sliding in with a workspace.
 //! Only the picture moves; a window's real place changes at once, so input is never behind.
 
-use std::time::{Duration, Instant};
+use std::{
+    sync::LazyLock,
+    time::{Duration, Instant},
+};
 
 use smithay::{
     backend::renderer::utils::with_renderer_surface_state,
@@ -12,6 +15,18 @@ use smithay::{
 use crate::{Demo, Win};
 
 const LENGTH: Duration = Duration::from_millis(220);
+/// The length of a motion, stretched by KIT_MOTION_SLOW so that its middle can be looked at, as the
+/// shell's own animations are.
+fn length() -> Duration {
+    static LENGTH_NOW: LazyLock<Duration> = LazyLock::new(|| {
+        let slow = std::env::var("KIT_MOTION_SLOW")
+            .ok()
+            .and_then(|v| v.parse::<u32>().ok());
+        LENGTH * slow.unwrap_or(1).max(1)
+    });
+    *LENGTH_NOW
+}
+
 /// How far below its place a new window starts, so it is seen to rise into it.
 const RISE: f64 = 16.0;
 /// The power of the ease-out curve: higher starts faster and settles longer.
@@ -44,7 +59,7 @@ impl Win {
         if motion.to != frame {
             return (frame, 1.0);
         }
-        let t = (motion.start.elapsed().as_secs_f64() / LENGTH.as_secs_f64()).min(1.0);
+        let t = (motion.start.elapsed().as_secs_f64() / length().as_secs_f64()).min(1.0);
         let e = eased(t);
         let lerp = |a: f64, b: f64| a + (b - a) * e;
         let loc = (
@@ -130,14 +145,14 @@ impl Demo {
         if window.workspace != from || window.minimised || !window.mapped {
             return None;
         }
-        let t = start.elapsed().as_secs_f64() / LENGTH.as_secs_f64();
+        let t = start.elapsed().as_secs_f64() / length().as_secs_f64();
         (t < 1.0).then(|| (to * eased(t), 0.0).into())
     }
 
     /// Where to draw the wallpaper: once when still, and once per workspace while they slide.
     pub(crate) fn background_offsets(&self) -> Vec<Point<f64, Logical>> {
         if let Some((_, start, to)) = self.leaving {
-            let t = start.elapsed().as_secs_f64() / LENGTH.as_secs_f64();
+            let t = start.elapsed().as_secs_f64() / length().as_secs_f64();
             if t < 1.0 {
                 let old = to * eased(t);
                 return vec![(old, 0.0).into(), (old - to, 0.0).into()];
