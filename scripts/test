@@ -3,6 +3,7 @@
 # Needs uv, wayfire, grim, ImageMagick and what the README lists for building.
 # `scripts/test --changed` runs only the scenarios your uncommitted changes can affect; the Rust
 # checks always run. Other arguments go to pytest, such as `scripts/test -k lock`.
+# Four desktops run at once; more than that times out. `scripts/test -n 0` runs one at a time.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -41,4 +42,4 @@ scripts/check
 cargo build --locked -q --manifest-path compositor/Cargo.toml
 uv venv -q --allow-existing .venv
 uv pip sync -q --python .venv tests/e2e/requirements.txt
-PYTHONDONTWRITEBYTECODE=1 .venv/bin/pytest "${files[@]}" -p no:cacheprovider "$@"
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/pytest "${files[@]}" -p no:cacheprovider -n 4 "$@"

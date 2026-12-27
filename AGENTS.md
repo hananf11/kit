@@ -71,6 +71,8 @@ There are two kinds of test. Run the one your change needs, and the narrowest on
   scripts/test -k "not connected"         # by scenario name
   .venv/bin/pytest tests/e2e/test_controls.py   # one area
   ```
+  `scripts/test` runs four desktops at once; add `-n 4` when calling pytest on several files (more than four times out).
+
   Run pytest from the repo root with `.venv/bin/pytest`; `scripts/test` also builds the compositor and syncs the venv first. A failing scenario saves a screenshot and logs under `target/test/<name>`, which you should look at.
 
 Before you say a change works, run the tests that cover it and say which ones you ran. `scripts/check` and `scripts/test` run everything and are what CI runs.
