@@ -159,8 +159,10 @@ impl Demo {
             let (mut x, mut y, mut w, mut h) = (f.loc.x, f.loc.y, f.size.w, f.size.h);
             match g.kind {
                 GrabKind::Move => {
-                    x += dx;
-                    y = (y + dy).max(0);
+                    // The whole title bar stays on screen, so a window cannot be lost.
+                    let screen = self.screen();
+                    x = (x + dx).clamp(0, (screen.w - w).max(0));
+                    y = (y + dy).clamp(0, (screen.h - TITLE).max(0));
                 }
                 GrabKind::Resize { l, r, b } => {
                     if r {

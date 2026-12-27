@@ -113,3 +113,25 @@ def pointed(desktop):
         lambda: desktop.logged("kit-compositor: cursor "),
         10,
     )
+
+
+# Just short of the edges that snap, held from the far end of the title bar to push the window out.
+FAR = {"bottom": (640, 799), "bottom left": (20, 799), "bottom right": (1260, 799)}
+
+
+@when(parsers.parse("I drag the window far past the {edge}"))
+def drag_away(desktop, edge):
+    wait("the window to stop moving", desktop.settled)
+    x, y, width, _ = frame(desktop)
+    # Held near the end of the title bar away from the edge, the rest of it goes over the edge.
+    grip = x + width - 100 if "left" in edge else x + 20
+    desktop.drag((grip, y + 14), FAR[edge])
+
+
+@then("its whole title bar is still on the screen")
+def reachable(desktop):
+    def inside():
+        x, y, width, _ = frame(desktop)
+        return x >= 0 and x + width <= 1280 and 36 <= y <= 800 - 28
+
+    wait("the title bar to be on screen", inside, 10)

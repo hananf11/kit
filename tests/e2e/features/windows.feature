@@ -41,3 +41,14 @@ Feature: Where windows go
 
   Scenario: a window opened under a still pointer can be scrolled
     Then the app under the pointer has it
+
+  # The title bar, with its buttons, must stay reachable, or a window can be lost.
+  Scenario Outline: a window cannot be dragged off the screen
+    When I drag the window far past the <edge>
+    Then its whole title bar is still on the screen
+
+    Examples:
+      | edge           |
+      | bottom         |
+      | bottom left    |
+      | bottom right   |
