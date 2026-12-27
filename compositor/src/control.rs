@@ -92,7 +92,7 @@ impl Demo {
             r#"{{"workspace":{},"scale":{},"input":{},"windows":[{}]}}"#,
             self.workspace + 1,
             self.scale(),
-            self.input.json(),
+            self.input.json(self.idle_limit),
             windows.join(",")
         )
     }

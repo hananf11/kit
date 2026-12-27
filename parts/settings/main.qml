@@ -52,7 +52,7 @@ FloatingWindow {
     function pageOf(part) {
         return part === "wallpaper" || part === "bar" || part === "motion" ? "Appearance" : part[0].toUpperCase() + part.slice(1);
     }
-    readonly property var pages: Array.from(new Set(["Appearance", "Display", "Sound", "Network", "Keyboard", "Touchpad"]
+    readonly property var pages: Array.from(new Set(["Appearance", "Display", "Sound", "Network", "Keyboard", "Touchpad", "Power"]
         .concat(root.settings.map(s => root.pageOf(s.part)))))
     // The file setting whose pictures are being chosen, if any.
     property var picking: null
@@ -218,7 +218,7 @@ FloatingWindow {
             }
 
             Repeater {
-                model: ["Keyboard", "Touchpad"]
+                model: ["Keyboard", "Touchpad", "Power"]
                 Loader {
                     required property string modelData
                     width: page.width

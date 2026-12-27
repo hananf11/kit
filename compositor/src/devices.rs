@@ -1,6 +1,6 @@
-//! Keyboard and touchpad settings: kept between sessions and applied as they change.
+//! Keyboard, touchpad and auto-lock settings: kept between sessions and applied as they change.
 
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 
 use smithay::{input::keyboard::XkbConfig, reexports::input::Device};
 
@@ -15,6 +15,8 @@ pub struct Input {
     natural: bool,
     /// Pointer speed in percent of libinput's range, -100 to 100.
     speed: i32,
+    /// Seconds without input before locking, 0 for never; unset keeps the session's own.
+    lock_after: Option<u32>,
 }
 
 impl Default for Input {
@@ -26,15 +28,22 @@ impl Default for Input {
             tap: true,
             natural: true,
             speed: 0,
+            lock_after: None,
         }
     }
 }
 
 impl Input {
-    pub(crate) fn json(&self) -> String {
+    pub(crate) fn json(&self, idle: Option<Duration>) -> String {
         format!(
-            r#"{{"layout":"{}","repeat-rate":{},"repeat-delay":{},"tap":{},"natural":{},"speed":{}}}"#,
-            self.layout, self.repeat_rate, self.repeat_delay, self.tap, self.natural, self.speed
+            r#"{{"layout":"{}","repeat-rate":{},"repeat-delay":{},"tap":{},"natural":{},"speed":{},"lock-after":{}}}"#,
+            self.layout,
+            self.repeat_rate,
+            self.repeat_delay,
+            self.tap,
+            self.natural,
+            self.speed,
+            idle.map_or(0, |d| d.as_secs())
         )
     }
 
@@ -55,6 +64,12 @@ impl Input {
             "repeat-rate" => number(1, 100).map(|n| self.repeat_rate = n).is_some(),
             "repeat-delay" => number(100, 2000).map(|n| self.repeat_delay = n).is_some(),
             "speed" => number(-100, 100).map(|n| self.speed = n).is_some(),
+            "lock-after" => value
+                .parse()
+                .ok()
+                .filter(|secs| *secs <= 86_400)
+                .map(|secs| self.lock_after = Some(secs))
+                .is_some(),
             "tap" => switch.map(|on| self.tap = on).is_some(),
             "natural" => switch.map(|on| self.natural = on).is_some(),
             _ => false,
@@ -63,8 +78,11 @@ impl Input {
 
     fn lines(&self) -> String {
         let switch = |on| if on { "on" } else { "off" };
+        let lock = self
+            .lock_after
+            .map_or_else(String::new, |secs| format!("lock-after {secs}\n"));
         format!(
-            "layout {}\nrepeat-rate {}\nrepeat-delay {}\ntap {}\nnatural {}\nspeed {}\n",
+            "{lock}layout {}\nrepeat-rate {}\nrepeat-delay {}\ntap {}\nnatural {}\nspeed {}\n",
             self.layout,
             self.repeat_rate,
             self.repeat_delay,
@@ -121,6 +139,11 @@ impl Demo {
 
     fn apply_input(&mut self) -> bool {
         let input = self.input.clone();
+        if let Some(secs) = input.lock_after {
+            self.idle_limit = (secs > 0).then(|| Duration::from_secs(secs.into()));
+            // Counted from the choice, so shortening it never locks at once.
+            self.last_input = std::time::Instant::now();
+        }
         for device in &mut self.pointers {
             input.configure(device);
         }

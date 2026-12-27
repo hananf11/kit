@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stands in for the password prompt: no test may reach the real one.
+echo "pkexec $*" >>"$KIT_FAKES_LOG"
+[ ! -f "$KIT_FAKES_LOG.denied" ] || exit 126
+exec "$@"

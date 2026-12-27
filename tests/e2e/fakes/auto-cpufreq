@@ -1,0 +1,8 @@
+#!/bin/sh
+echo "auto-cpufreq $*" >>"$KIT_FAKES_LOG"
+state=$KIT_FAKES_LOG.cpufreq-mode
+case $1 in
+  --get-state) cat "$state" 2>/dev/null || echo default ;;
+  --force=reset) rm -f "$state" ;;
+  --force=*) echo "${1#--force=}" >"$state" ;;
+esac

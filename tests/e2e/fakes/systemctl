@@ -1,2 +1,4 @@
 #!/bin/sh
 echo "systemctl $*" >>"$KIT_FAKES_LOG"
+# auto-cpufreq only runs where a test says so; anything else asked of systemd succeeds.
+[ "$*" != "is-active --quiet auto-cpufreq" ] || [ -f "$KIT_FAKES_LOG.auto-cpufreq" ]

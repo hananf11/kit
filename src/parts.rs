@@ -132,6 +132,10 @@ pub const BUILTINS: &[(&str, &[File])] = &[
                 include_bytes!("../parts/settings/KeyboardPage.qml"),
             ),
             (
+                "PowerPage.qml",
+                include_bytes!("../parts/settings/PowerPage.qml"),
+            ),
+            (
                 "TouchpadPage.qml",
                 include_bytes!("../parts/settings/TouchpadPage.qml"),
             ),
