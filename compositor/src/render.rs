@@ -164,18 +164,27 @@ impl Demo {
         buf
     }
 
-    pub(crate) fn elements(&mut self, r: &mut GlesRenderer) -> Vec<Elem<GlesRenderer>> {
+    /// The picture, seen from `view`: the top left of the screen being drawn.
+    pub(crate) fn elements(
+        &mut self,
+        r: &mut GlesRenderer,
+        view: Point<i32, Logical>,
+    ) -> Vec<Elem<GlesRenderer>> {
         let mut out: Vec<Elem<GlesRenderer>> = Vec::new();
         let factor = self.scale();
         let scale = Scale::from(factor);
         self.cursor_elements(r, &mut out);
         self.privacy_elements(r, &mut out);
         if self.locked {
-            for l in &self.lock_surfaces {
+            for (l, output) in &self.lock_surfaces {
+                let at = (output.current_location() - view)
+                    .to_f64()
+                    .to_physical(factor)
+                    .to_i32_round::<i32>();
                 out.extend(render_elements_from_surface_tree(
                     r,
                     l.wl_surface(),
-                    (0, 0),
+                    at,
                     factor,
                     1.0,
                     Kind::Unspecified,
@@ -199,17 +208,13 @@ impl Demo {
                 }
             }
         };
-        layers(
-            &mut out,
-            r,
-            &[Layer::Overlay, Layer::Top],
-            &self.output,
-            (0.0, 0.0).into(),
-        );
+        let outputs = self.outputs();
+        for output in &outputs {
+            let shift = (output.current_location() - view).to_f64();
+            layers(&mut out, r, &[Layer::Overlay, Layer::Top], output, shift);
+        }
         if let Some((place, buffer)) = &self.snap {
-            let at = self
-                .area(*place)
-                .loc
+            let at = (self.area(*place).loc - view)
                 .to_f64()
                 .to_physical(factor)
                 .to_i32_round();
@@ -238,6 +243,7 @@ impl Demo {
                 ),
                 None => w.drawn(),
             };
+            let drawn = Rectangle::new(drawn.loc - view.to_f64(), drawn.size);
             // While the size changes, the client still shows its old picture: stretch it to fill
             // the drawn frame. Once the motion has ended, it is drawn at its own size.
             let geometry = w.window.geometry();
@@ -320,40 +326,35 @@ impl Demo {
             }
         }
         for shift in self.background_offsets() {
-            layers(
-                &mut out,
-                r,
-                &[Layer::Bottom, Layer::Background],
-                &self.output,
-                shift,
-            );
+            for output in &outputs {
+                let shift = shift + (output.current_location() - view).to_f64();
+                layers(
+                    &mut out,
+                    r,
+                    &[Layer::Bottom, Layer::Background],
+                    output,
+                    shift,
+                );
+            }
         }
         out
     }
 
     pub(crate) fn send_frames(&self) {
         let t = self.start.elapsed();
-        let o = self.output.clone();
+        let now = Some(std::time::Duration::ZERO);
         for w in &self.windows {
-            w.window
-                .send_frame(&o, t, Some(std::time::Duration::ZERO), |_, _| {
-                    Some(o.clone())
-                });
+            let o = &self.screens[w.screen.min(self.screens.len() - 1)].output;
+            w.window.send_frame(o, t, now, |_, _| Some(o.clone()));
         }
-        for l in &self.lock_surfaces {
-            send_frames_surface_tree(
-                l.wl_surface(),
-                &o,
-                t,
-                Some(std::time::Duration::ZERO),
-                |_, _| Some(o.clone()),
-            );
+        for (l, o) in &self.lock_surfaces {
+            send_frames_surface_tree(l.wl_surface(), o, t, now, |_, _| Some(o.clone()));
         }
-        let map = layer_map_for_output(&o);
-        for l in map.layers() {
-            l.send_frame(&o, t, Some(std::time::Duration::ZERO), |_, _| {
-                Some(o.clone())
-            });
+        for o in self.outputs() {
+            let map = layer_map_for_output(&o);
+            for l in map.layers() {
+                l.send_frame(&o, t, now, |_, _| Some(o.clone()));
+            }
         }
     }
 }

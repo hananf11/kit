@@ -111,13 +111,14 @@ pub fn start(
         .unwrap_or(&connector.modes()[0]);
 
     let wl_mode = OutMode::from(mode);
-    state.output.change_current_state(
+    let output = state.primary().clone();
+    output.change_current_state(
         Some(wl_mode),
         Some(Transform::Normal),
         None,
         Some((0, 0).into()),
     );
-    state.output.set_preferred(wl_mode);
+    output.set_preferred(wl_mode);
     // A first guess from how dense the screen is; Settings changes it.
     let dense = connector.size().filter(|mm| mm.0 > 0).map_or(1.0, |mm| {
         let dpi = f64::from(wl_mode.size.w) * 25.4 / f64::from(mm.0);
@@ -142,7 +143,7 @@ pub fn start(
         crtc,
         mode,
         &[connector.handle()],
-        &state.output,
+        &output,
         None,
         &mut renderer,
         &DrmOutputRenderElements::default(),
@@ -237,7 +238,7 @@ pub fn start(
 fn render(s: &mut Demo) {
     let Some(mut d) = s.drm.take() else { return };
     if d.active && !d.flipping {
-        let elements = s.elements(&mut d.renderer);
+        let elements = s.elements(&mut d.renderer, (0, 0).into());
         match d.screen.render_frame(
             &mut d.renderer,
             &elements,

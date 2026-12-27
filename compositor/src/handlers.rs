@@ -52,10 +52,12 @@ impl CompositorHandler for Demo {
         if appeared {
             self.refocus_pointer();
         }
-        let is_layer = layer_map_for_output(&self.output)
-            .layer_for_surface(surface, smithay::desktop::WindowSurfaceType::TOPLEVEL)
-            .is_some();
-        if is_layer {
+        let on = self.outputs().into_iter().find(|o| {
+            layer_map_for_output(o)
+                .layer_for_surface(surface, smithay::desktop::WindowSurfaceType::TOPLEVEL)
+                .is_some()
+        });
+        if let Some(output) = on {
             let sent = with_states(surface, |s| {
                 // A poisoned lock still holds the flag. No data means nothing to configure.
                 s.data_map.get::<LayerSurfaceData>().is_none_or(|d| {
@@ -64,7 +66,7 @@ impl CompositorHandler for Demo {
                         .initial_configure_sent
                 })
             });
-            let mut map = layer_map_for_output(&self.output);
+            let mut map = layer_map_for_output(&output);
             map.arrange();
             if !sent
                 && let Some(l) =
@@ -93,7 +95,10 @@ impl XdgShellHandler for Demo {
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
         let foreign = self.foreign.new_toplevel::<Self>("", "");
         self.next_id += 1;
+        // Where the user is looking.
+        let screen = self.screen_at(self.pos);
         self.windows.push(Win {
+            screen,
             id: self.next_id,
             mapped: false,
             motion: None,
@@ -212,19 +217,30 @@ impl WlrLayerShellHandler for Demo {
     fn shell_state(&mut self) -> &mut WlrLayerShellState {
         &mut self.layer_state
     }
-    fn new_layer_surface(&mut self, s: WlrLayerSurface, _: Option<WlOutput>, _: Layer, ns: String) {
+    fn new_layer_surface(
+        &mut self,
+        s: WlrLayerSurface,
+        wanted: Option<WlOutput>,
+        _: Layer,
+        ns: String,
+    ) {
+        let output = wanted
+            .as_ref()
+            .and_then(Output::from_resource)
+            .unwrap_or_else(|| self.primary().clone());
         eprintln!("kit-compositor: layer surface mapped ns={ns}");
-        if let Err(err) = layer_map_for_output(&self.output).map_layer(&LayerSurface::new(s, ns)) {
+        if let Err(err) = layer_map_for_output(&output).map_layer(&LayerSurface::new(s, ns)) {
             eprintln!("kit-compositor: could not show a layer surface: {err}");
         }
     }
     fn layer_destroyed(&mut self, s: WlrLayerSurface) {
-        let mut map = layer_map_for_output(&self.output);
-        let l = map.layers().find(|l| l.layer_surface() == &s).cloned();
-        if let Some(l) = l {
-            map.unmap_layer(&l);
+        for output in self.outputs() {
+            let mut map = layer_map_for_output(&output);
+            let l = map.layers().find(|l| l.layer_surface() == &s).cloned();
+            if let Some(l) = l {
+                map.unmap_layer(&l);
+            }
         }
-        drop(map);
         self.layout();
     }
 }
@@ -252,11 +268,18 @@ impl SessionLockHandler for Demo {
         self.last_input = Instant::now();
         self.focus_top();
     }
-    fn new_surface(&mut self, surface: LockSurface, _: WlOutput) {
-        let size = self.screen();
+    fn new_surface(&mut self, surface: LockSurface, wanted: WlOutput) {
+        let output = Output::from_resource(&wanted).unwrap_or_else(|| self.primary().clone());
+        let i = self
+            .outputs()
+            .iter()
+            .position(|o| *o == output)
+            .unwrap_or(0);
+        let size = self.geometry(i).size;
+        eprintln!("kit-compositor: lock surface on screen {}", i + 1);
         surface.with_pending_state(|s| s.size = Some((size.w as u32, size.h as u32).into()));
         surface.send_configure();
-        self.lock_surfaces.push(surface);
+        self.lock_surfaces.push((surface, output));
         self.focus_top();
     }
 }
@@ -355,7 +378,7 @@ impl ImageCopyCaptureHandler for Demo {
     }
     fn capture_constraints(&mut self, _: &ImageCaptureSource) -> Option<BufferConstraints> {
         use smithay::reexports::wayland_server::protocol::wl_shm::Format;
-        let size = self.output.current_mode()?.size;
+        let size = self.primary().current_mode()?.size;
         Some(BufferConstraints {
             dma: None,
             size: (size.w, size.h).into(),

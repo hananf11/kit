@@ -20,84 +20,29 @@ impl Demo {
         &self,
         p: Point<f64, Logical>,
     ) -> Option<(WlSurface, Point<f64, Logical>)> {
-        let map = layer_map_for_output(&self.output);
+        let i = self.screen_at(p);
+        let origin = self.geometry(i).loc.to_f64();
+        let p = p - origin;
+        let map = layer_map_for_output(&self.screens[i].output);
         for layer in [Layer::Overlay, Layer::Top] {
             if let Some(l) = map.layer_under(layer, p)
                 && let Some(g) = map.layer_geometry(l)
                 && let Some((s, loc)) = l.surface_under(p - g.loc.to_f64(), WindowSurfaceType::ALL)
             {
-                return Some((s, (g.loc + loc).to_f64()));
+                return Some((s, (g.loc + loc).to_f64() + origin));
             }
         }
         None
     }
 
-    /// Quickshell's PopupWindow never takes an xdg_popup grab, so the compositor dismisses popups itself:
-    /// a press that lands neither on a popup surface nor on its parent layer surface sends popup_done.
-    pub(crate) fn dismiss_popups_outside(&mut self, p: Point<f64, Logical>) {
-        let mut roots: Vec<WlSurface> = self
-            .windows
+    /// The lock screen covering the screen `p` is on.
+    pub(crate) fn lock_surface_at(&self, p: Point<f64, Logical>) -> Option<WlSurface> {
+        let output = &self.screens[self.screen_at(p)].output;
+        self.lock_surfaces
             .iter()
-            .filter_map(|w| w.window.toplevel().map(|t| t.wl_surface().clone()))
-            .collect();
-        roots.extend(
-            layer_map_for_output(&self.output)
-                .layers()
-                .map(|l| l.wl_surface().clone()),
-        );
-        let on_popup = self
-            .focus_under(p)
-            .is_some_and(|(s, _)| self.popups.find_popup(&s).is_some());
-        let on_layer = self.layer_focus(p).is_some();
-        if on_popup || on_layer {
-            return;
-        }
-        for root in roots {
-            for (popup, _) in PopupManager::popups_for_surface(&root) {
-                eprintln!("kit-compositor: popup dismissed (outside click)");
-                let _ = PopupManager::dismiss_popup(&root, &popup);
-            }
-        }
-    }
-
-    pub(crate) fn popup_under(&self, p: Point<f64, Logical>) -> bool {
-        self.windows.iter().any(|w| {
-            let cloc: Point<i32, Logical> = (w.frame.loc.x + BORDER, w.frame.loc.y + TITLE).into();
-            w.window
-                .surface_under(p - cloc.to_f64(), WindowSurfaceType::POPUP)
-                .is_some()
-        })
-    }
-
-    pub(crate) fn unconstrain_popup(&self, popup: &PopupSurface) {
-        let kind = PopupKind::Xdg(popup.clone());
-        let Ok(root) = find_popup_root_surface(&kind) else {
-            return;
-        };
-        let layer_loc = {
-            let map = layer_map_for_output(&self.output);
-            map.layer_for_surface(&root, WindowSurfaceType::TOPLEVEL)
-                .and_then(|l| map.layer_geometry(l))
-                .map(|g| g.loc)
-        };
-        let origin = match layer_loc {
-            Some(l) => l,
-            None => match self
-                .windows
-                .iter()
-                .find(|w| w.window.toplevel().is_some_and(|t| t.wl_surface() == &root))
-            {
-                Some(w) => (w.frame.loc.x + BORDER, w.frame.loc.y + TITLE).into(),
-                None => return,
-            },
-        };
-        let Some(size) = self.output.current_mode().map(|m| m.size) else {
-            return;
-        };
-        let mut target = Rectangle::from_size((size.w, size.h).into());
-        target.loc -= get_popup_toplevel_coords(&kind);
-        target.loc -= origin;
-        popup.with_pending_state(|s| s.geometry = s.positioner.get_unconstrained_geometry(target));
+            .rev()
+            .find(|(_, o)| o == output)
+            .map(|(l, _)| l.wl_surface().clone())
     }
 
     pub(crate) fn focus_under(
@@ -105,10 +50,8 @@ impl Demo {
         p: Point<f64, Logical>,
     ) -> Option<(WlSurface, Point<f64, Logical>)> {
         if self.locked {
-            return self
-                .lock_surfaces
-                .last()
-                .map(|l| (l.wl_surface().clone(), (0.0, 0.0).into()));
+            let origin = self.geometry(self.screen_at(p)).loc.to_f64();
+            return self.lock_surface_at(p).map(|s| (s, origin));
         }
         if let Some(f) = self.layer_focus(p) {
             return Some(f);
@@ -140,10 +83,11 @@ impl Demo {
         time: smithay::backend::input::InputTime,
     ) {
         self.last_input = Instant::now();
-        let size = self.screen();
+        // Onto a neighbouring screen, but never into the space beside one.
+        let inside = self.geometry(self.screen_at(p)).to_f64();
         let p: Point<f64, Logical> = (
-            p.x.clamp(0.0, size.w as f64 - 1.0),
-            p.y.clamp(0.0, size.h as f64 - 1.0),
+            p.x.clamp(inside.loc.x, inside.loc.x + inside.size.w - 1.0),
+            p.y.clamp(inside.loc.y, inside.loc.y + inside.size.h - 1.0),
         )
             .into();
         self.pos = p;
@@ -161,9 +105,9 @@ impl Demo {
             match g.kind {
                 GrabKind::Move => {
                     // The whole title bar stays on screen, so a window cannot be lost.
-                    let screen = self.screen();
-                    x = (x + dx).clamp(0, (screen.w - w).max(0));
-                    y = (y + dy).clamp(0, (screen.h - TITLE).max(0));
+                    let screen = self.geometry(self.screen_at(p));
+                    x = (x + dx).clamp(0, (self.span() - w).max(0));
+                    y = (y + dy).clamp(0, (screen.size.h - TITLE).max(0));
                 }
                 GrabKind::Resize { l, r, b } => {
                     if r {
@@ -179,7 +123,9 @@ impl Demo {
                 }
             }
             let moving = matches!(g.kind, GrabKind::Move);
+            let screen = self.screen_at(p);
             if let Some(win) = self.windows.last_mut() {
+                win.screen = screen;
                 win.frame = Rectangle::new((x, y).into(), (w, h).into());
                 win.place = Place::Free;
             }

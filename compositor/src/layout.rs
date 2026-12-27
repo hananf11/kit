@@ -3,19 +3,14 @@
 use crate::*;
 
 impl Demo {
-    pub(crate) fn zone(&self) -> Rectangle<i32, Logical> {
-        let mut map = layer_map_for_output(&self.output);
-        map.arrange();
-        map.non_exclusive_zone()
-    }
-
     /// Computes every window's frame from its placement, tells clients their size and focus.
     pub(crate) fn layout(&mut self) {
-        let z = self.zone();
+        let zones: Vec<_> = (0..self.screens.len()).map(|i| self.zone(i)).collect();
         let top = self.top();
         let dragging = self.grab.is_some();
         let animate = self.animate;
         for (i, w) in self.windows.iter_mut().enumerate() {
+            let z = zones[w.screen.min(zones.len() - 1)];
             let (fx, fy, fw, fh) = match w.place {
                 Place::Center => {
                     let (fw, fh) = (z.size.w * 55 / 100, z.size.h * 65 / 100);
@@ -74,17 +69,21 @@ impl Demo {
 
     /// A menu or prompt on top that asks for the whole keyboard.
     pub(crate) fn keyboard_layer(&self) -> Option<WlSurface> {
-        let map = layer_map_for_output(&self.output);
-        let found = [Layer::Overlay, Layer::Top]
-            .into_iter()
-            .flat_map(|layer| map.layers_on(layer))
-            .find(|l| l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive);
-        found.map(|l| l.wl_surface().clone())
+        self.screens.iter().find_map(|screen| {
+            let map = layer_map_for_output(&screen.output);
+            let found = [Layer::Overlay, Layer::Top]
+                .into_iter()
+                .flat_map(|layer| map.layers_on(layer))
+                .find(|l| {
+                    l.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive
+                });
+            found.map(|l| l.wl_surface().clone())
+        })
     }
 
     pub(crate) fn focus_top(&mut self) {
         let surface = if self.locked {
-            self.lock_surfaces.last().map(|l| l.wl_surface().clone())
+            self.lock_surface_at(self.pos)
         } else if let Some(layer) = self.keyboard_layer() {
             Some(layer)
         } else {

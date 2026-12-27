@@ -1,7 +1,7 @@
 //! Workspaces, and the socket the shell and `kit` talk to.
 //!
 //! One request per connection, ending in a newline; words are separated by NUL:
-//! `lock`, `logout`, `menu`, `volume up|down|mute|mic-mute`, `watch`, `scale FACTOR`, `input KEY VALUE`, `status-width PIXELS`, `workspace N`, `move N`, `focus ID`, `present APP`, `close ID`, `spawn PROGRAM ARGS..`.
+//! `lock`, `logout`, `menu`, `volume up|down|mute|mic-mute`, `watch`, `scale FACTOR`, `input KEY VALUE`, `status-width PIXELS`, `monitor plug|unplug` (nested only), `workspace N`, `move N`, `focus ID`, `present APP`, `close ID`, `spawn PROGRAM ARGS..`.
 //! `watch` keeps the connection open and sends a line of JSON whenever something changes.
 
 use std::{
@@ -173,6 +173,12 @@ impl Demo {
                     _ => false,
                 };
                 if !done {
+                    return;
+                }
+            }
+            ("monitor", _) => {
+                let plugged = words.get(1) == Some(&"plug");
+                if !self.pretend_screen(plugged) {
                     return;
                 }
             }

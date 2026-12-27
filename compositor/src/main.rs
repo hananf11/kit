@@ -10,10 +10,13 @@ mod input;
 mod layout;
 mod lock;
 mod motion;
+mod nested;
 mod palette;
+mod popups;
 mod privacy;
 mod render;
 mod scale;
+mod screens;
 mod snap;
 mod window;
 
@@ -61,7 +64,7 @@ use smithay::{
         keyboard::{FilterResult, keysyms},
         pointer::{AxisFrame, ButtonEvent, CursorImageStatus, Focus, MotionEvent},
     },
-    output::{Mode as OutMode, Output, PhysicalProperties, Subpixel},
+    output::Output,
     reexports::{
         calloop::{
             EventLoop, Interest, LoopSignal, Mode, PostAction,
@@ -128,7 +131,9 @@ pub(crate) struct Demo {
     pub(crate) socket: OsString,
     pub(crate) dh: DisplayHandle,
     pub(crate) signal: LoopSignal,
-    pub(crate) output: Output,
+    pub(crate) screens: Vec<screens::Screen>,
+    /// The nested window's size, which its screens are cut from.
+    pub(crate) window_size: smithay::utils::Size<i32, Physical>,
     pub(crate) popups: PopupManager,
     pub(crate) windows: Vec<Win>, // bottom to top; the last one is focused
     pub(crate) workspace: usize,
@@ -141,7 +146,7 @@ pub(crate) struct Demo {
     pub(crate) leaving: Option<(usize, Instant, f64)>,
     pub(crate) theme_read: Option<std::time::SystemTime>,
     pub(crate) locked: bool,
-    pub(crate) lock_surfaces: Vec<LockSurface>,
+    pub(crate) lock_surfaces: Vec<(LockSurface, Output)>,
     pub(crate) compositor_state: CompositorState,
     pub(crate) xdg_shell_state: XdgShellState,
     pub(crate) deco_state: XdgDecorationState,
@@ -196,18 +201,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let display: Display<Demo> = Display::new()?;
     let dh = display.handle();
 
-    let output = Output::new(
-        "winit".into(),
-        PhysicalProperties {
-            size: (0, 0).into(),
-            subpixel: Subpixel::Unknown,
-            make: "Kit".into(),
-            model: "demo".into(),
-            serial_number: "0".into(),
-        },
-    );
-    output.create_global::<Demo>(&dh);
-
     let mut seat_state = SeatState::new();
     let mut seat = seat_state.new_wl_seat(&dh, "kit-demo");
     seat.add_keyboard(Default::default(), 200, 25)?;
@@ -220,7 +213,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         socket: socket.clone(),
         dh: dh.clone(),
         signal: event_loop.get_signal(),
-        output: output.clone(),
+        screens: vec![],
+        window_size: Default::default(),
         popups: PopupManager::default(),
         windows: vec![],
         locked: false,
@@ -275,6 +269,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         drm: None,
         dmabuf: DmabufState::new(),
     };
+    // The first screen; a real one is given its size by `drm::start`.
+    state.add_screen("winit".into());
     let _ = (
         &state.deco_state,
         &state.socket,
@@ -327,147 +323,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("DISPLAY").is_none() {
         drm::start(&mut event_loop, &mut state)?;
     } else {
-        let (mut backend, winit_source) = winit::init::<GlesRenderer>()?;
-        let mode = OutMode {
-            size: backend.window_size(),
-            refresh: 60_000,
-        };
-        output.change_current_state(
-            Some(mode),
-            Some(Transform::Flipped180),
-            None,
-            Some((0, 0).into()),
-        );
-        output.set_preferred(mode);
-        state.restore_scale(1.0);
-        state.restore_input();
-        let mut tracker = OutputDamageTracker::from_output(&output);
-        handle.insert_source(winit_source, move |event, _, s| match event {
-            WinitEvent::Resized { size, .. } => {
-                s.output.change_current_state(
-                    Some(OutMode {
-                        size,
-                        refresh: 60_000,
-                    }),
-                    None,
-                    None,
-                    None,
-                );
-                s.layout();
-            }
-            WinitEvent::Input(InputEvent::PointerMotionAbsolute { event }) => {
-                let sz = s.screen();
-                s.pointer_motion(
-                    (event.x_transformed(sz.w), event.y_transformed(sz.h)).into(),
-                    Event::time(&event),
-                );
-            }
-            WinitEvent::Input(InputEvent::PointerAxis { event }) => {
-                s.pointer_axis::<WinitInput>(event)
-            }
-            WinitEvent::Input(InputEvent::PointerButton { event }) => {
-                s.pointer_button(event.button_code(), event.state(), Event::time(&event));
-            }
-            WinitEvent::Input(InputEvent::Keyboard { event }) => {
-                s.key(event.key_code(), event.state(), Event::time(&event));
-            }
-            WinitEvent::Redraw => {
-                let size = backend.window_size();
-                // A frame that fails is logged and skipped. The next redraw is still asked for.
-                match backend.bind() {
-                    Ok((renderer, mut fb)) => {
-                        let els = s.elements(renderer);
-                        // Age 0 repaints everything. Reusing old buffers can leave a frame with
-                        // nothing to draw, and swapping it killed the compositor on lock under
-                        // software EGL.
-                        if let Err(err) =
-                            tracker.render_output(renderer, &mut fb, 0, &els, col(BACKGROUND))
-                        {
-                            eprintln!("kit-compositor: drawing a frame: {err}");
-                        }
-                    }
-                    Err(err) => eprintln!("kit-compositor: preparing a frame: {err}"),
-                }
-                if let Err(err) = backend.submit(Some(&[Rectangle::from_size(size)])) {
-                    eprintln!("kit-compositor: showing a frame: {err}");
-                }
-                if !s.captures.is_empty() {
-                    // Re-render the scene into the bound back buffer (no swap) and read it back, so
-                    // the read-back never interferes with the presented frame.
-                    match backend.bind() {
-                        Ok((renderer, mut fb)) => {
-                            let els = s.elements(renderer);
-                            let mut full = OutputDamageTracker::from_output(&s.output);
-                            if let Err(err) =
-                                full.render_output(renderer, &mut fb, 0, &els, col(BACKGROUND))
-                            {
-                                eprintln!("kit-compositor: drawing a screenshot: {err}");
-                            }
-                            for frame in std::mem::take(&mut s.captures) {
-                                let region = Rectangle::<i32, smithay::utils::Buffer>::from_size(
-                                    (size.w, size.h).into(),
-                                );
-                                let mapping = renderer
-                                    .copy_framebuffer(&fb, region, Fourcc::Argb8888)
-                                    .ok();
-                                let flipped = mapping.as_ref().is_some_and(|m| {
-                                    smithay::backend::renderer::TextureMapping::flipped(m)
-                                });
-                                let data =
-                                    mapping.as_ref().and_then(|m| renderer.map_texture(m).ok());
-                                let done = data.is_some_and(|d| {
-                                    smithay::wayland::shm::with_buffer_contents_mut(
-                                        &frame.buffer(),
-                                        |ptr, len, bd| {
-                                            let (w, h) =
-                                                (bd.width.min(size.w), bd.height.min(size.h));
-                                            for y in 0..h {
-                                                let sy = if flipped { size.h - 1 - y } else { y };
-                                                let (src, dst) = (
-                                                    (sy * size.w * 4) as usize,
-                                                    (bd.offset + y * bd.stride) as usize,
-                                                );
-                                                let n = (w * 4) as usize;
-                                                if dst + n > len || src + n > d.len() {
-                                                    return false;
-                                                }
-                                                unsafe {
-                                                    std::ptr::copy_nonoverlapping(
-                                                        d.as_ptr().add(src),
-                                                        ptr.add(dst),
-                                                        n,
-                                                    )
-                                                };
-                                            }
-                                            true
-                                        },
-                                    )
-                                    .unwrap_or(false)
-                                });
-                                if done {
-                                    eprintln!("kit-compositor: screencopy frame done");
-                                    frame.success(Transform::Normal, None, s.start.elapsed());
-                                } else {
-                                    frame.fail(CaptureFailureReason::BufferConstraints);
-                                }
-                            }
-                        }
-                        Err(err) => {
-                            eprintln!("kit-compositor: preparing a screenshot: {err}");
-                            for frame in std::mem::take(&mut s.captures) {
-                                frame.fail(CaptureFailureReason::Unknown);
-                            }
-                        }
-                    }
-                }
-                s.popups.cleanup();
-                s.send_frames();
-                let _ = s.dh.flush_clients();
-                backend.window().request_redraw();
-            }
-            WinitEvent::CloseRequested => s.signal.stop(),
-            _ => {}
-        })?;
+        nested::start(&mut event_loop, &mut state)?;
     }
 
     unsafe { std::env::set_var("WAYLAND_DISPLAY", &socket) };

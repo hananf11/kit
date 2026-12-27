@@ -106,6 +106,8 @@ pub(crate) struct Win {
     /// Where to go back to from maximised.
     pub(crate) restore: Option<(Place, Rectangle<i32, Logical>)>,
     pub(crate) workspace: usize,
+    /// Which screen it is on.
+    pub(crate) screen: usize,
     pub(crate) window: Window,
     pub(crate) place: Place,
     pub(crate) foreign: ForeignToplevelHandle,

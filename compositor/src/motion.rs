@@ -125,7 +125,7 @@ impl Demo {
         if !self.animate {
             return;
         }
-        let width = f64::from(self.screen().w);
+        let width = f64::from(self.span());
         let side = if forward { 1.0 } else { -1.0 };
         let workspace = self.workspace;
         for window in self.windows.iter_mut().filter(|w| !w.minimised) {
@@ -151,7 +151,10 @@ impl Demo {
 
     /// Where to draw the wallpaper: once when still, and once per workspace while they slide.
     pub(crate) fn background_offsets(&self) -> Vec<Point<f64, Logical>> {
-        if let Some((_, start, to)) = self.leaving {
+        // With two screens the sliding pictures would cross into each other.
+        if let Some((_, start, to)) = self.leaving
+            && self.screens.len() == 1
+        {
             let t = start.elapsed().as_secs_f64() / length().as_secs_f64();
             if t < 1.0 {
                 let old = to * eased(t);

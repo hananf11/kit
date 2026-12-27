@@ -13,21 +13,22 @@ const REACH: f64 = 12.0;
 impl Demo {
     /// Where a window dropped at `p` would go, if the pointer is at an edge.
     pub(crate) fn snap_at(&self, p: Point<f64, Logical>) -> Option<Place> {
-        let screen = self.screen();
-        if p.x <= REACH {
+        let i = self.screen_at(p);
+        let screen = self.geometry(i).to_f64();
+        if p.x <= screen.loc.x + REACH {
             Some(Place::Left)
-        } else if p.x >= f64::from(screen.w) - REACH {
+        } else if p.x >= screen.loc.x + screen.size.w - REACH {
             Some(Place::Right)
-        } else if p.y <= f64::from(self.zone().loc.y) + REACH {
+        } else if p.y <= f64::from(self.zone(i).loc.y) + REACH {
             Some(Place::Max)
         } else {
             None
         }
     }
 
-    /// The area a place covers.
+    /// The area a place covers, on the screen the pointer is on.
     pub(crate) fn area(&self, place: Place) -> Rectangle<i32, Logical> {
-        let z = self.zone();
+        let z = self.zone(self.screen_at(self.pos));
         match place {
             Place::Left => Rectangle::new(z.loc, (z.size.w / 2, z.size.h).into()),
             Place::Right => Rectangle::new(

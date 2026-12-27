@@ -1,26 +1,115 @@
-"""Multiple monitors. The test screen cannot plug one in yet, so these stop at that step."""
+"""Multiple monitors. The second one is pretend: the compositor cuts its window into two screens."""
 
+import re
+import socket
+
+from desktop import wait
 from pytest_bdd import given, scenarios, then, when
 
 scenarios("features/monitors.feature")
 
+# Each screen is half of the 1280x800 test screen.
+HALF = 640
+# The bar's clock, at the left of each screen, and a patch of wallpaper in its middle.
+CLOCKS = ("200x28+0+0", "200x28+640+0")
+WALLPAPERS = ("300x200+170+300", "300x200+810+300")
+# The colour drawn where no part has put anything.
+BARE = "#221F2B"
+
+
+def monitor(desktop, what):
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.connect(str(desktop.run_dir / f"kit-{desktop.inner}.sock"))
+        sock.sendall(f"monitor\0{what}\n".encode())
+        assert sock.recv(8) == b"ok\n"
+
+
+def window(desktop):
+    """Where the last window was put: left edge and width."""
+    found = re.findall(r"window at (-?\d+),-?\d+ size (\d+)x\d+", desktop.text())
+    return (int(found[-1][0]), int(found[-1][1])) if found else None
+
 
 @given("a desktop with one screen")
 def one_screen(desktop):
-    assert desktop.logged("ns=kit-bar")
+    assert desktop.logged("ns=kit-bar") == 1
 
 
 @when("a second monitor is plugged in")
-def plug():
-    # To be replaced, with the compositor's support, by a second virtual screen.
-    raise AssertionError("Kit cannot be given a second screen yet")
+def plug(desktop):
+    monitor(desktop, "plug")
+    wait("a second bar", lambda: desktop.logged("ns=kit-bar") == 2, 30)
+    wait("both screens to settle", desktop.settled, 30)
+
+
+@when("the second monitor is unplugged")
+def unplug(desktop):
+    monitor(desktop, "unplug")
+    wait("the screen to go", lambda: desktop.logged("screen removed"))
+
+
+def open_terminal(desktop, x):
+    desktop.move(x, 400)
+    desktop.press("KEY_LEFTALT", "KEY_ENTER")
+    wait("a window", lambda: window(desktop), 30)
+    wait("it to settle", desktop.settled, 30)
+
+
+@when("I open a terminal on the first screen")
+def terminal_first(desktop):
+    open_terminal(desktop, HALF // 2)
+    assert window(desktop)[0] < HALF
+
+
+@when("I open a terminal on the second screen")
+def terminal_second(desktop):
+    open_terminal(desktop, HALF + HALF // 2)
+    assert window(desktop)[0] >= HALF
+
+
+@when("I drag the terminal to the second screen")
+def drag(desktop):
+    x, width = window(desktop)
+    y = int(re.findall(r"window at -?\d+,(-?\d+)", desktop.text())[-1]) + 14
+    desktop.drag((x + width // 3, y), (HALF + 200, y + 60))
 
 
 @when("I lock the screen")
-@when("I open a terminal on the second screen")
-@when("the second monitor is unplugged")
+def lock(desktop):
+    desktop.kit("lock")
+    for screen in (1, 2):
+        wait(
+            f"a lock on screen {screen}",
+            lambda n=screen: desktop.logged(f"lock surface on screen {n}"),
+            30,
+        )
+    wait("the locks to be drawn", desktop.settled, 30)
+
+
 @then("both screens have a bar and a wallpaper")
+def both_drawn(desktop):
+    for clock, wallpaper in zip(CLOCKS, WALLPAPERS, strict=True):
+        wait("a clock", lambda region=clock: desktop.brightest(region) > 0.7)
+        assert desktop.pixels(BARE, wallpaper) < 300 * 200 // 10, (
+            "bare screen instead of wallpaper"
+        )
+
+
 @then("neither screen shows the desktop")
+def both_locked(desktop):
+    for clock, wallpaper in zip(CLOCKS, WALLPAPERS, strict=True):
+        assert desktop.brightest(clock) < 0.7, "the bar's clock is still showing"
+        assert desktop.pixels(BARE, wallpaper) < 300 * 200 // 2, (
+            "a screen has no lock screen on it"
+        )
+
+
+@then("the terminal is on the second screen")
+def on_second(desktop):
+    wait("the window to move", lambda: window(desktop)[0] >= HALF)
+
+
 @then("the terminal is on the first screen")
-def unreachable():
-    raise AssertionError("not reachable until a second screen can be plugged in")
+def on_first(desktop):
+    # The remaining screen has the whole test screen again, so the window is centred on it.
+    wait("the window to move back", lambda: window(desktop)[0] < HALF)

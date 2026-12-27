@@ -6,7 +6,6 @@ use smithay::{
     desktop::layer_map_for_output,
     output::Scale,
     reexports::wayland_server::protocol::wl_surface::WlSurface,
-    utils::{Logical, Size},
     wayland::{
         compositor::with_states,
         fractional_scale::{FractionalScaleHandler, with_fractional_scale},
@@ -28,17 +27,7 @@ fn saved() -> Option<PathBuf> {
 
 impl Demo {
     pub(crate) fn scale(&self) -> f64 {
-        self.output.current_scale().fractional_scale()
-    }
-
-    /// The screen's size in the pixels windows and the pointer are placed in.
-    pub(crate) fn screen(&self) -> Size<i32, Logical> {
-        let mode = self
-            .output
-            .current_mode()
-            .map(|m| m.size)
-            .unwrap_or_default();
-        mode.to_f64().to_logical(self.scale()).to_i32_round()
+        self.primary().current_scale().fractional_scale()
     }
 
     /// Takes the saved factor, or `default` on a first run.
@@ -56,30 +45,28 @@ impl Demo {
             return false;
         }
         let factor = (factor * 120.0).round() / 120.0;
-        self.output
-            .change_current_state(None, None, Some(Scale::Fractional(factor)), None);
+        for output in self.outputs() {
+            output.change_current_state(None, None, Some(Scale::Fractional(factor)), None);
+        }
         eprintln!("kit-compositor: scale {factor:.3}");
-        let surfaces: Vec<WlSurface> = self
+        let mut surfaces: Vec<WlSurface> = self
             .windows
             .iter()
             .filter_map(|w| w.window.toplevel().map(|t| t.wl_surface().clone()))
             .chain(
-                layer_map_for_output(&self.output)
-                    .layers()
-                    .map(|l| l.wl_surface().clone()),
+                self.lock_surfaces
+                    .iter()
+                    .map(|(l, _)| l.wl_surface().clone()),
             )
-            .chain(self.lock_surfaces.iter().map(|l| l.wl_surface().clone()))
             .collect();
+        for output in self.outputs() {
+            let map = layer_map_for_output(&output);
+            surfaces.extend(map.layers().map(|l| l.wl_surface().clone()));
+        }
         for surface in &surfaces {
             self.prefer_scale(surface);
         }
-        let screen = self.screen();
-        for lock in &self.lock_surfaces {
-            lock.with_pending_state(|s| s.size = Some((screen.w as u32, screen.h as u32).into()));
-            lock.send_configure();
-        }
-        layer_map_for_output(&self.output).arrange();
-        self.layout();
+        self.screens_changed();
         true
     }
 
