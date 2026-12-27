@@ -15,4 +15,5 @@ while IFS= read -r file; do
   fi
 done < <(git ls-files 'src/*.rs' 'compositor/src/*.rs' 'tests/*.rs' 'tests/*.py' '*.qml' '*.sh' 'scripts/*')
 ci/magic.sh || failed=1
+python3 ci/magic-rust.py || failed=1
 exit "$failed"

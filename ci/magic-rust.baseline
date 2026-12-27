@@ -1,0 +1,113 @@
+compositor/src/bin/toplevels.rs: std::thread::sleep(Duration::from_millis(100));
+compositor/src/control.rs: let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
+compositor/src/control.rs: let mut reader = BufReader::new(&stream).take(64 * 1024);
+compositor/src/control.rs: self.privacy.beside = width.min(10_000) as i32;
+compositor/src/cursor.rs: .as_chunks::<4>()
+compositor/src/cursor.rs: .flat_map(|p| [p[2], p[1], p[0], p[3]])
+compositor/src/devices.rs: "repeat-delay" => number(100, 2000).map(|n| self.repeat_delay = n).is_some(),
+compositor/src/devices.rs: "repeat-rate" => number(1, 100).map(|n| self.repeat_rate = n).is_some(),
+compositor/src/devices.rs: "speed" => number(-100, 100).map(|n| self.speed = n).is_some(),
+compositor/src/devices.rs: .filter(|secs| *secs <= 86_400)
+compositor/src/devices.rs: let speed = f64::from(self.speed) / 100.0;
+compositor/src/devices.rs: repeat_delay: 200,
+compositor/src/devices.rs: repeat_rate: 25,
+compositor/src/drm.rs: ((dpi / 170.0 * 4.0).round() / 4.0).clamp(1.0, 3.0)
+compositor/src/drm.rs: TimeoutAction::ToDuration(Duration::from_millis(16))
+compositor/src/drm.rs: let dpi = f64::from(wl_mode.size.w) * 25.4 / f64::from(mm.0);
+compositor/src/input.rs: *part *= 0.22;
+compositor/src/input.rs: .unwrap_or_else(|| clicks.unwrap_or(0.0) * 15.0 / 120.0);
+compositor/src/input.rs: || (frame.size.w * 2 / 3, frame.size.h * 2 / 3).into(),
+compositor/src/layout.rs: let (fw, fh) = (z.size.w * 55 / 100, z.size.h * 65 / 100);
+compositor/src/main.rs: (sy * size.w * 4) as usize,
+compositor/src/main.rs: TimeoutAction::ToDuration(Duration::from_millis(500))
+compositor/src/main.rs: let n = (w * 4) as usize;
+compositor/src/main.rs: refresh: 60_000,
+compositor/src/main.rs: refresh: 60_000,
+compositor/src/main.rs: seat.add_keyboard(Default::default(), 200, 25)?;
+compositor/src/main.rs: secs => Some(Duration::from_secs(secs.unwrap_or(300))),
+compositor/src/motion.rs: (t < 1.0).then(|| (to * (1.0 - (1.0 - t).powi(3)), 0.0).into())
+compositor/src/motion.rs: let left = (1.0 - t).powi(3);
+compositor/src/motion.rs: let old = to * (1.0 - (1.0 - t).powi(3));
+compositor/src/motion.rs: window.start((0.0, 16.0), true);
+compositor/src/palette.rs: let start = text.find(&format!("\"{name}\":\"#"))? + name.len() + 5;
+compositor/src/palette.rs: u32::from_str_radix(text.get(start..start + 6)?, 16).ok()
+compositor/src/privacy.rs: let at = (y * wide + n * step + x) * 4;
+compositor/src/privacy.rs: let beside = self.privacy.beside.clamp(0, screen / 3);
+compositor/src/privacy.rs: let cover = sum as f32 / ((x1 - x0) * (y1 - y0)) as f32 / 255.0;
+compositor/src/privacy.rs: let mut pixels = vec![0u8; wide * size * 4];
+compositor/src/privacy.rs: pixels[at + 3] = (cover * 255.0).round() as u8;
+compositor/src/privacy.rs: pixels[at + byte] = (COLOUR[channel] * cover * 255.0).round() as u8;
+compositor/src/render.rs: (dx - dy).abs().min((dx + dy).abs()) / 1.414
+compositor/src/render.rs: (dy - 3.0).abs()
+compositor/src/render.rs: (r - d + 0.5)
+compositor/src/render.rs: .find(|&n| (x - button_centre(f.size.w, n)).abs() <= 13.0)
+compositor/src/render.rs: .min((edge + 0.5).clamp(0.0, 1.0))
+compositor/src/render.rs: 1 => (dx.abs().max(dy.abs()) - 4.0).abs(),
+compositor/src/render.rs: 9.0
+compositor/src/render.rs: 9.0
+compositor/src/render.rs: if dx.abs() <= 4.5 {
+compositor/src/render.rs: if dx.abs().max(dy.abs()) <= 4.5 {
+compositor/src/render.rs: let (fx, fy) = ((x as f32 + 0.5) / k_, (y as f32 + 0.5) / k_);
+compositor/src/render.rs: let disc = (11.5 - dx.hypot(dy)).clamp(0.0, 1.0) * inner;
+compositor/src/render.rs: let mark = (1.4 - distance).clamp(0.0, 1.0) * inner;
+compositor/src/render.rs: let mut c = [0.0f32; 3];
+compositor/src/render.rs: let mut px = vec![0u8; (px_w * px_h * 4) as usize];
+compositor/src/render.rs: let o = ((y * px_w + x) * 4) as usize;
+compositor/src/render.rs: let strength = if n == 0 { 1.0 } else { 0.3 };
+compositor/src/render.rs: px[o + 1] = (c[1] * 255.0) as u8;
+compositor/src/render.rs: px[o + 2] = (c[0] * 255.0) as u8;
+compositor/src/render.rs: px[o + 3] = (a * 255.0) as u8;
+compositor/src/render.rs: px[o] = (c[2] * 255.0) as u8;
+compositor/src/render.rs: return ((edge + 0.5).clamp(0.0, 1.0)).min(1.0);
+compositor/src/scale.rs: if !(1.0..=3.0).contains(&factor) {
+compositor/src/scale.rs: let factor = (factor * 120.0).round() / 120.0;
+compositor/src/window.rs: (width - 20 - 28 * n as i32) as f32
+compositor/src/window.rs: [f(16), f(8), f(0), 1.0]
+compositor/src/window.rs: let f = |s: u32| ((c >> s) & 0xff) as f32 / 255.0;
+compositor/src/window.rs: pub(crate) fn col(c: u32) -> [f32; 4] {
+compositor/src/window.rs: pub(crate) sides: [SolidColorBuffer; 3],
+compositor/src/window.rs: y >= f.size.h as f64 - 8.0,
+src/palette.rs: ((g - b) / chroma).rem_euclid(6.0)
+src/palette.rs: ((index as f64 + 0.5) / BUCKETS as f64, *weight > 1.0)
+src/palette.rs: (r - g) / chroma + 4.0
+src/palette.rs: (sixth / 6.0, chroma)
+src/palette.rs: (value.clamp(0.0, 1.0) * 255.0).round()
+src/palette.rs: channel(4.0) as u8
+src/palette.rs: channel(8.0) as u8,
+src/palette.rs: fn hue_and_chroma(rgb: [u8; 3]) -> (f64, f64) {
+src/palette.rs: for pixel in rgb.chunks_exact(3) {
+src/palette.rs: hsl(base, 0.12 * tint, 0.72),
+src/palette.rs: hsl(base, 0.18 * tint, 0.22),
+src/palette.rs: hsl(base, 0.25 * tint, 0.93),
+src/palette.rs: if contrast(&accent, &background)? >= 4.5 || lightness >= 0.95 {
+src/palette.rs: let [r, g, b] = rgb.map(|c| f64::from(c) / 255.0);
+src/palette.rs: let accent = hsl(accent_hue, if has_accent { 0.85 } else { 0.0 }, lightness);
+src/palette.rs: let background = hsl(base, 0.18 * tint, 0.13);
+src/palette.rs: let k = (offset + hue * 12.0).rem_euclid(12.0);
+src/palette.rs: let mut lightness = 0.68;
+src/palette.rs: let value = lightness - amount * (k - 3.0).min(9.0 - k).clamp(-1.0, 1.0);
+src/palette.rs: lightness += 0.03;
+src/palette.rs: vivid[bucket] += chroma.powi(3) * 8.0;
+src/preview.rs: for _ in $(seq 100); do grep -qE 'Configuration Loaded|Failed to load' work/log && break; sleep 0.1; done
+src/preview.rs: for _ in $(seq 100); do ls run/wayland-? >/dev/null 2>&1 && break; sleep 0.1; done
+src/preview.rs: socket=$(ls run | grep -m1 '^wayland-[0-9]$') || exit 3
+src/run.rs: socket.set_read_timeout(Some(Duration::from_secs(5)))?;
+src/settings.rs: let workers = thread::available_parallelism().map_or(4, std::num::NonZero::get);
+src/theme.rs: "space": 8, "barHeight": self.bar_height, "radius": self.radius,
+src/theme.rs: ("bar-height", theme.bar_height, 28..=64),
+src/theme.rs: ("font-size", theme.font_size, 10..=18),
+src/theme.rs: ("radius", theme.radius, 0..=24),
+src/theme.rs: ((c + 0.055) / 1.055).powf(2.4)
+src/theme.rs: .and_then(|hex| u32::from_str_radix(hex, 16).ok())
+src/theme.rs: .filter(|hex| hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit()))
+src/theme.rs: 12
+src/theme.rs: 14
+src/theme.rs: 36
+src/theme.rs: Ok((a.max(b) + 0.05) / (a.min(b) + 0.05))
+src/theme.rs: Ok([(16, 0.2126), (8, 0.7152), (0, 0.0722)]
+src/theme.rs: c / 12.92
+src/theme.rs: if ratio < 4.5 {
+src/theme.rs: let c = f64::from((rgb >> shift) & 255) / 255.0;
+src/theme.rs: let linear = if c <= 0.04045 {
+src/theme.rs: var smallFontSize = {};\nvar space = 8;\nvar barHeight = {};\nvar radius = {};\n",
+src/update.rs: Some(1..=127) => Ok(false),
