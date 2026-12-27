@@ -43,11 +43,13 @@ impl Demo {
                 ),
             };
             let want = Rectangle::new((fx, fy).into(), (fw, fh).into());
-            w.frame = want;
+            // Glide from where the window really was, not from where it was last logged: a
+            // dragged window already follows the pointer, so dropping it must not fly back.
+            let was = std::mem::replace(&mut w.frame, want);
+            if !dragging && was.size.w > 0 && was != want {
+                Self::glide(w, was.loc, animate);
+            }
             if !dragging && w.logged != want {
-                if w.logged.size.w > 0 {
-                    Self::glide(w, w.logged.loc, animate);
-                }
                 w.logged = want;
                 eprintln!("kit-compositor: window at {fx},{fy} size {fw}x{fh}");
             }

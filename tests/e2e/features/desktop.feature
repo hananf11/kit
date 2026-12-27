@@ -35,3 +35,8 @@ Feature: Working on the desktop
     When I turn animations off
     And I snap the window left
     Then nothing was animated
+
+  Scenario: dropping a dragged window does not animate it
+    Given a desktop with a window open at 100 percent
+    When I drag the window a little to the right
+    Then nothing was animated

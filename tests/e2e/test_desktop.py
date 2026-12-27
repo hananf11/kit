@@ -127,3 +127,10 @@ def snap(desktop):
 @then("nothing was animated")
 def unmoved(desktop):
     assert not desktop.logged("animate move")
+
+
+@when("I drag the window a little to the right")
+def drag_right(desktop, window):
+    x, y = window["title"]
+    desktop.drag((x, y), (x + 80, y + 40))
+    wait("the drag to end", lambda: desktop.logged("grab end"))
