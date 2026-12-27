@@ -53,7 +53,6 @@ def last(desktop):
     desktop.move(1100, 330)
     desktop.scroll(30)
     time.sleep(1)
-    desktop.screenshot(Path("/tmp/kitdeps/drives-many.png"))
     desktop.click(*LAST)
 
 
@@ -86,7 +85,6 @@ def sleep(desktop):
 
 @when("I click eject")
 def eject(desktop):
-    desktop.screenshot(Path("/tmp/kitdeps/drives.png"))
     desktop.click(*EJECT)
 
 
@@ -110,5 +108,4 @@ def alone(desktop):
 def kept(desktop):
     wait("the attempt", lambda: desktop.asked("unmount"), 10)
     time.sleep(2)
-    desktop.screenshot(Path("/tmp/kitdeps/drives-busy.png"))
     assert not desktop.asked("power-off")
