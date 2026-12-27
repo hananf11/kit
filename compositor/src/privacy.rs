@@ -183,6 +183,7 @@ impl Demo {
         &mut self,
         r: &mut GlesRenderer,
         out: &mut Vec<Elem<GlesRenderer>>,
+        view: Point<i32, Logical>,
     ) {
         let state = self.privacy.now.load(Ordering::Relaxed);
         if state & (MIC | CAMERA) == 0 {
@@ -209,7 +210,7 @@ impl Demo {
         let shown = (count * (SIZE + GAP), SIZE).into();
         let element = MemoryRenderBufferRenderElement::from_buffer(
             r,
-            at.to_physical(factor),
+            (at - view.to_f64()).to_physical(factor),
             buffer,
             None,
             Some(whole),

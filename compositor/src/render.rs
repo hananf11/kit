@@ -173,8 +173,8 @@ impl Demo {
         let mut out: Vec<Elem<GlesRenderer>> = Vec::new();
         let factor = self.scale();
         let scale = Scale::from(factor);
-        self.cursor_elements(r, &mut out);
-        self.privacy_elements(r, &mut out);
+        self.cursor_elements(r, &mut out, view);
+        self.privacy_elements(r, &mut out, view);
         if self.locked {
             for (l, output) in &self.lock_surfaces {
                 let at = (output.current_location() - view)

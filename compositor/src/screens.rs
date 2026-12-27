@@ -10,6 +10,9 @@ use smithay::{
 
 use crate::Demo;
 
+/// How often a screen cut from a window is said to refresh, in thousandths of a hertz.
+const NESTED_REFRESH: i32 = 60_000;
+
 pub(crate) struct Screen {
     pub(crate) output: Output,
     global: GlobalId,
@@ -100,7 +103,7 @@ impl Demo {
         let count = self.screens.len() as i32;
         let mode = OutMode {
             size: (window.w / count, window.h).into(),
-            refresh: 60_000,
+            refresh: NESTED_REFRESH,
         };
         for output in self.outputs() {
             output.change_current_state(Some(mode), Some(Transform::Flipped180), None, None);
@@ -128,11 +131,12 @@ impl Demo {
         true
     }
 
-    /// Takes a screen away. Its windows move to the first one; its panels are closed.
+    /// Takes a screen away. Its windows move to the first one left; its panels are closed.
     pub(crate) fn remove_screen(&mut self, i: usize) -> bool {
-        if i == 0 || i >= self.screens.len() {
+        if self.screens.len() < 2 || i >= self.screens.len() {
             return false;
         }
+        let width = self.geometry(i).size.w;
         let gone = self.screens.remove(i);
         {
             let mut map = layer_map_for_output(&gone.output);
@@ -150,6 +154,7 @@ impl Demo {
                 window.screen = 0;
             } else if window.screen > i {
                 window.screen -= 1;
+                window.frame.loc.x -= width;
             }
         }
         self.dh.disable_global::<Demo>(gone.global);

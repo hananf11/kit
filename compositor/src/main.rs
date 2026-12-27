@@ -269,8 +269,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         drm: None,
         dmabuf: DmabufState::new(),
     };
-    // The first screen; a real one is given its size by `drm::start`.
-    state.add_screen("winit".into());
     let _ = (
         &state.deco_state,
         &state.socket,

@@ -2,12 +2,16 @@
 
 use crate::*;
 
+/// Bytes in one pixel of a screenshot.
+const PIXEL: i32 = 4;
+
 pub(crate) fn start(
     event_loop: &mut EventLoop<'static, Demo>,
     state: &mut Demo,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let handle = event_loop.handle();
     let (mut backend, winit_source) = winit::init::<GlesRenderer>()?;
+    state.add_screen("winit".into());
     state.share_window(backend.window_size());
     state.restore_scale(1.0);
     state.restore_input();
@@ -85,10 +89,10 @@ pub(crate) fn start(
                                         for y in 0..h {
                                             let sy = if flipped { size.h - 1 - y } else { y };
                                             let (src, dst) = (
-                                                (sy * size.w * 4) as usize,
+                                                (sy * size.w * PIXEL) as usize,
                                                 (bd.offset + y * bd.stride) as usize,
                                             );
-                                            let n = (w * 4) as usize;
+                                            let n = (w * PIXEL) as usize;
                                             if dst + n > len || src + n > d.len() {
                                                 return false;
                                             }
