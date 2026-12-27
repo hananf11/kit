@@ -12,6 +12,9 @@ Column {
     property string connected: ""
     property bool wired: false
     property string wifiName: ""
+    // The joined network's SSID from the scan. A connection profile's name can differ from it ("Home 1").
+    property string activeSsid: ""
+    readonly property string current: wifiName === "" ? "" : activeSsid !== "" ? activeSsid : wifiName
     // "", "connected", "unavailable" (no cable) or "disconnected".
     property string cable: ""
     property bool checked: false
@@ -44,7 +47,7 @@ Column {
         join_.running = true;
     }
     function pick(network) {
-        if (network.name === root.wifiName)
+        if (network.name === root.current)
             return;
         if (network.secured && !root.known.includes(network.name))
             root.asking = root.asking === network.name ? "" : network.name;
@@ -97,7 +100,7 @@ Column {
     }
     Process {
         id: scan
-        command: ["nmcli", "-t", "-f", "SIGNAL,SECURITY,SSID", "device", "wifi", "list", "--rescan", root.cached ? "auto" : "no"]
+        command: ["nmcli", "-t", "-f", "IN-USE,SIGNAL,SECURITY,SSID", "device", "wifi", "list", "--rescan", root.cached ? "auto" : "no"]
         onExited: if (!root.cached) {
             root.cached = true;
             again.interval = 100;
@@ -109,15 +112,21 @@ Column {
         stdout: StdioCollector {
             onStreamFinished: {
                 const found = new Map();
+                let active = "";
                 for (const line of text.split("\n")) {
                     const f = root.fields(line);
-                    if (f.length >= 3 && f[2] !== "" && !found.has(f[2]))
-                        found.set(f[2], { name: f[2], signal: parseInt(f[0]), secured: f[1] !== "" && f[1] !== "--" });
+                    if (f.length < 4 || f[3] === "")
+                        continue;
+                    if (f[0].trim() === "*")
+                        active = f[3];
+                    if (!found.has(f[3]))
+                        found.set(f[3], { name: f[3], signal: parseInt(f[1]), secured: f[2] !== "" && f[2] !== "--" });
                 }
+                root.activeSsid = active;
                 // Rows must not move while someone is typing a password under them.
                 if (root.asking === "")
                     root.networks = Array.from(found.values()).sort((a, b) =>
-                        (b.name === root.wifiName) - (a.name === root.wifiName) || b.signal - a.signal).slice(0, 8);
+                        (b.name === root.current) - (a.name === root.current) || b.signal - a.signal).slice(0, 8);
             }
         }
     }
@@ -201,7 +210,7 @@ Column {
     Now {
         visible: root.list
         icon: Icons.url("wifi-high", Theme.text)
-        label: root.wifiName !== "" ? root.wifiName : "Wi-Fi"
+        label: root.current !== "" ? root.current : "Wi-Fi"
         value: !root.checked ? "Checking\u2026" : !root.available ? "NetworkManager is not answering"
             : !root.enabled_ ? "Off" : root.wifiName !== "" ? "Connected" : "Not connected"
     }
@@ -235,14 +244,14 @@ Column {
         }
     }
     Text {
-        visible: root.list && root.enabled_ && root.searched && root.networks.every(x => x.name === root.wifiName)
+        visible: root.list && root.enabled_ && root.searched && root.networks.every(x => x.name === root.current)
         text: "No other networks found."
         color: Theme.muted
         font.family: Theme.font
         font.pixelSize: Theme.fontSize
     }
     Repeater {
-        model: root.list && root.enabled_ ? root.networks.filter(x => x.name !== root.wifiName) : []
+        model: root.list && root.enabled_ ? root.networks.filter(x => x.name !== root.current) : []
         Column {
             id: entry
             required property var modelData

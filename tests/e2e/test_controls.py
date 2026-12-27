@@ -1,4 +1,5 @@
 import time
+from pathlib import Path
 
 from desktop import wait
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -201,3 +202,28 @@ def overlay(desktop, before):
         lambda: desktop.difference(before, desktop.screenshot(), OVERLAY) < 300,
         10,
     )
+
+
+@given(parsers.parse('I am joined to "{name}" under a profile with another name'))
+def joined_under_profile(desktop, name):
+    Path(f"{desktop.fakes}.joined").touch()
+    time.sleep(3)
+
+
+@when("I open the network page and click where the first other network would be")
+def click_other(desktop):
+    wait("the settings window", lambda: desktop.logged("window at"), 30)
+    time.sleep(3)
+    desktop.click(350, 340)
+    wait("the list of networks", lambda: desktop.asked("device wifi list"), 15)
+    time.sleep(2)
+    desktop.click(522, 408)
+    time.sleep(1)
+    desktop.type("secret")
+    desktop.press("KEY_ENTER")
+    time.sleep(1)
+
+
+@then("nothing tried to join a network")
+def not_joined(desktop):
+    assert not desktop.asked("device wifi connect")

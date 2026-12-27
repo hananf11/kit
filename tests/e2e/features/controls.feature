@@ -68,3 +68,10 @@ Feature: Controls in the status menu and settings
       | volume up | turn the volume up  |
       | mute      | mute the speakers   |
       | mic mute  | mute the microphone |
+
+  Scenario: the joined network is not offered again
+    Given a desktop with the status menu open
+    And I am joined to "Cafe Kit" under a profile with another name
+    When I click Settings
+    And I open the network page and click where the first other network would be
+    Then nothing tried to join a network
