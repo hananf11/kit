@@ -96,7 +96,7 @@ impl XdgShellHandler for Demo {
         let foreign = self.foreign.new_toplevel::<Self>("", "");
         self.next_id += 1;
         // Where the user is looking.
-        let screen = self.screen_at(self.pos);
+        let screen = self.current_screen();
         self.windows.push(Win {
             screen,
             id: self.next_id,

@@ -36,12 +36,30 @@ Scope {
         apply.running = true;
     }
 
+    // The screens left to right, and whether they are being numbered.
+    property var screens: []
+    property bool identifying: false
+    readonly property int identifyFor: 3000
+    readonly property int cardWidth: 280
+    readonly property int cardHeight: 200
+    // How much of a pop-up's colour covers what is under it.
+    readonly property real popupOpacity: 0.45
+    // The main screen, where the level shows.
+    readonly property var mainScreen: Quickshell.screens.find(screen => screen.name === root.screens.find(s => s.main)?.name)
+        ?? Quickshell.screens[0]
+
     Process {
         command: [root.kit, "watch"]
         running: true
         stdout: SplitParser {
             onRead: line => {
                 const message = JSON.parse(line);
+                if (message.screens)
+                    root.screens = message.screens;
+                if (message.event === "identify") {
+                    root.identifying = true;
+                    done.restart();
+                }
                 if (message.event === "volume") {
                     root.waiting = root.waiting.concat([message.change]);
                     root.next();
@@ -71,7 +89,63 @@ Scope {
         onTriggered: root.shown = false
     }
 
+    Timer {
+        id: done
+        interval: root.identifyFor
+        onTriggered: root.identifying = false
+    }
+    // Each screen's number and name, in its middle.
+    Variants {
+        model: Quickshell.screens
+
+        PanelWindow {
+            id: card
+            required property var modelData
+            readonly property int number: root.screens.findIndex(s => s.name === card.modelData.name) + 1
+            screen: modelData
+            visible: root.identifying && number > 0
+            implicitWidth: root.cardWidth
+            implicitHeight: root.cardHeight
+            exclusiveZone: 0
+            color: "transparent"
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.namespace: "kit-identify"
+            // Clicks go to whatever is underneath.
+            mask: Region {}
+
+            Rectangle {
+                anchors.fill: parent
+                radius: Theme.radius
+                color: Qt.alpha(Theme.background, root.popupOpacity)
+                Column {
+                    anchors.centerIn: parent
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: card.number
+                        color: Theme.text
+                        font.family: Theme.font
+                        font.pixelSize: Theme.fontSize * 6
+                        font.weight: Font.Bold
+                        // Readable over a light window too.
+                        style: Text.Outline
+                        styleColor: Theme.background
+                    }
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        style: Text.Outline
+                        styleColor: Theme.background
+                        text: card.modelData.name + (root.screens[card.number - 1]?.main ? " \u00b7 main" : "")
+                        color: Theme.text
+                        font.family: Theme.font
+                        font.pixelSize: Theme.fontSize
+                    }
+                }
+            }
+        }
+    }
+
     PanelWindow {
+        screen: root.mainScreen
         visible: root.shown
         anchors.bottom: true
         margins.bottom: 96
@@ -90,9 +164,7 @@ Scope {
             Rectangle {
                 anchors.fill: parent
                 radius: height / 2
-                color: Theme.background
-                border.width: 1
-                border.color: Theme.surface
+                color: Qt.alpha(Theme.background, root.popupOpacity)
                 Image {
                     id: mark
                     x: Theme.space * 2
@@ -128,6 +200,9 @@ Scope {
                     // Fixed, so the bar does not move as the number changes.
                     width: 44
                     horizontalAlignment: Text.AlignRight
+                    // Readable over a light window too.
+                    style: Text.Outline
+                    styleColor: Theme.background
                     text: root.muted ? (root.input ? "Off" : "0%") : Math.round(root.level * 100) + "%"
                     color: Theme.text
                     font.family: Theme.font

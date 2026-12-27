@@ -1,7 +1,12 @@
-version = "0.1.0"
+version = "0.2.0"
 purpose = "Top bar on every screen that hosts bar widgets."
 provides = "bar"
 access = []
+
+[settings.main-only]
+type = "bool"
+label = "Show the bar on the main screen only"
+default = false
 
 [settings.opacity]
 type = "int"

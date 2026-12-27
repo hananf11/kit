@@ -22,6 +22,8 @@ FloatingWindow {
     property var themes: []
     // The display's scale, as the compositor reports it.
     property real scale: 1
+    // Left to right, from the compositor: name, size and which is the main one.
+    property var screens: []
     // Keyboard and touchpad settings, from the compositor too.
     property var input: ({})
     Process {
@@ -32,11 +34,15 @@ FloatingWindow {
                 const message = JSON.parse(line);
                 if (message.scale)
                     root.scale = message.scale;
+                if (message.screens)
+                    root.screens = message.screens;
                 if (message.input)
                     root.input = message.input;
             }
         }
     }
+    // Some settings are drawn by a page of their own, not in the list.
+    readonly property var listed: settings.filter(s => !(s.part === "bar" && s.key === "main-only"))
     property var options: ({})
     property string status: ""
     property string page: Quickshell.env("KIT_PAGE") || "Appearance"
@@ -261,13 +267,16 @@ FloatingWindow {
                     }
                     Label {
                         anchors.verticalCenter: parent.verticalCenter
+                        // Wraps in a narrow window instead of being cut off.
+                        width: page.width - x
+                        wrapMode: Text.Wrap
                         text: "Take colours from the wallpaper"
                     }
                 }
             }
 
             Repeater {
-                model: root.settings
+                model: root.listed
                 Column {
                     id: row
                     required property var modelData
@@ -281,7 +290,7 @@ FloatingWindow {
                     spacing: Theme.space
 
                     Label {
-                        visible: row.index === 0 || root.settings[row.index - 1].part !== row.modelData.part
+                        visible: row.index === 0 || root.listed[row.index - 1].part !== row.modelData.part
                         text: row.modelData.part[0].toUpperCase() + row.modelData.part.slice(1)
                         font.family: Theme.font
                         font.pixelSize: Theme.fontSize * 1.4

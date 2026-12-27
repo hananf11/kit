@@ -10,6 +10,16 @@ use smithay::{
 
 use crate::Demo;
 
+fn main_file() -> Option<std::path::PathBuf> {
+    Some(crate::scale::saved()?.with_file_name("main-screen"))
+}
+
+/// The main screen chosen in an earlier session.
+pub(crate) fn saved_main() -> Option<String> {
+    let name = std::fs::read_to_string(main_file()?).ok()?;
+    Some(name.trim().to_owned())
+}
+
 /// How often a screen cut from a window is said to refresh, in thousandths of a hertz.
 const NESTED_REFRESH: i32 = 60_000;
 
@@ -39,9 +49,45 @@ impl Demo {
         output
     }
 
-    /// The first screen, which there always is.
+    /// The chosen main screen, or the first while that one is not plugged in.
+    pub(crate) fn main_index(&self) -> usize {
+        self.screens
+            .iter()
+            .position(|s| Some(s.output.name()) == self.main_screen)
+            .unwrap_or(0)
+    }
+
+    /// The main screen: where panels go that do not ask for a screen of their own.
     pub(crate) fn primary(&self) -> &Output {
-        &self.screens[0].output
+        &self.screens[self.main_index()].output
+    }
+
+    /// Makes a screen the main one and remembers it.
+    pub(crate) fn choose_main(&mut self, name: &str) -> bool {
+        if !self.screens.iter().any(|s| s.output.name() == name) {
+            return false;
+        }
+        self.main_screen = Some(name.into());
+        eprintln!("kit-compositor: main screen {name}");
+        if let Some(path) = main_file() {
+            let written = path
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|()| std::fs::write(&path, name));
+            if let Err(err) = written {
+                eprintln!("kit-compositor: cannot remember the main screen: {err}");
+            }
+        }
+        true
+    }
+
+    /// Where new things go: where the pointer is, or the main screen before it has moved.
+    pub(crate) fn current_screen(&self) -> usize {
+        if self.cursor_seen {
+            self.screen_at(self.pos)
+        } else {
+            self.main_index()
+        }
     }
 
     pub(crate) fn outputs(&self) -> Vec<Output> {
@@ -123,7 +169,12 @@ impl Demo {
                 return false;
             }
             let output = self.add_screen("second".into());
-            output.change_current_state(None, None, Some(self.primary().current_scale()), None);
+            output.change_current_state(
+                None,
+                None,
+                Some(self.screens[0].output.current_scale()),
+                None,
+            );
         } else if !self.remove_screen(1) {
             return false;
         }
@@ -131,7 +182,7 @@ impl Demo {
         true
     }
 
-    /// Takes a screen away. Its windows move to the first one left; its panels are closed.
+    /// Takes a screen away. Its windows move to the first one left, its panels are closed.
     pub(crate) fn remove_screen(&mut self, i: usize) -> bool {
         if self.screens.len() < 2 || i >= self.screens.len() {
             return false;

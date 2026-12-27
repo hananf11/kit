@@ -198,7 +198,8 @@ impl Demo {
             return;
         };
         // Whatever the bar reports, the icons stay on screen.
-        let screen = self.geometry(0).size.w;
+        let main = self.geometry(self.main_index());
+        let screen = main.size.w;
         let beside = self.privacy.beside.clamp(0, screen / 3);
         let x = screen - EDGE - beside + GAP - icons(state).len() as i32 * (SIZE + GAP);
         let at: Point<f64, Logical> = (f64::from(x), f64::from(TOP)).into();
@@ -210,7 +211,7 @@ impl Demo {
         let shown = (count * (SIZE + GAP), SIZE).into();
         let element = MemoryRenderBufferRenderElement::from_buffer(
             r,
-            (at - view.to_f64()).to_physical(factor),
+            (at + (main.loc - view).to_f64()).to_physical(factor),
             buffer,
             None,
             Some(whole),

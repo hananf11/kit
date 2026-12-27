@@ -132,6 +132,8 @@ pub(crate) struct Demo {
     pub(crate) dh: DisplayHandle,
     pub(crate) signal: LoopSignal,
     pub(crate) screens: Vec<screens::Screen>,
+    /// The name of the screen chosen as the main one.
+    pub(crate) main_screen: Option<String>,
     /// The nested window's size, which its screens are cut from.
     pub(crate) window_size: smithay::utils::Size<i32, Physical>,
     pub(crate) popups: PopupManager,
@@ -214,6 +216,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         dh: dh.clone(),
         signal: event_loop.get_signal(),
         screens: vec![],
+        main_screen: screens::saved_main(),
         window_size: Default::default(),
         popups: PopupManager::default(),
         windows: vec![],

@@ -15,7 +15,7 @@ use smithay::{
 use crate::Demo;
 
 /// Where the chosen factor is kept between sessions.
-fn saved() -> Option<PathBuf> {
+pub(crate) fn saved() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("KIT_SCALE_FILE") {
         return Some(path.into());
     }
@@ -27,7 +27,7 @@ fn saved() -> Option<PathBuf> {
 
 impl Demo {
     pub(crate) fn scale(&self) -> f64 {
-        self.primary().current_scale().fractional_scale()
+        self.screens[0].output.current_scale().fractional_scale()
     }
 
     /// Takes the saved factor, or `default` on a first run.

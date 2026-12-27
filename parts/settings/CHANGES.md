@@ -1,5 +1,9 @@
 # settings changes
 
+## 0.3.0
+
+Display: identify the screens, choose the main one, and show the bar on it only.
+
 ## 0.2.0
 
 The switch moved to `controls`; the Network page uses the shared Wi-Fi list.

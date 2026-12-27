@@ -15,6 +15,10 @@ CLOCKS = ("200x28+0+0", "200x28+640+0")
 WALLPAPERS = ("300x200+170+300", "300x200+810+300")
 # The colour drawn where no part has put anything.
 BARE = "#221F2B"
+# The background of the dusk theme, which the cards are tinted with.
+BARE_CARD = "#221F2B"
+# The dusk accent.
+FILL = "#F6B76B"
 
 
 def monitor(desktop, what):
@@ -113,3 +117,72 @@ def on_second(desktop):
 def on_first(desktop):
     # The remaining screen has the whole test screen again, so the window is centred on it.
     wait("the window to move back", lambda: window(desktop)[0] < HALF)
+
+
+# The middle of each screen, where its number goes.
+MIDDLES = ("200x140+220+330", "200x140+860+330")
+
+
+@when("I ask which screen is which", target_fixture="unnumbered")
+def identify(desktop):
+    before = desktop.screenshot()
+    desktop.kit("identify")
+    return before
+
+
+@then("both screens show their number over everything, and see-through")
+def numbered(desktop, unnumbered):
+    wait("the numbers", lambda: desktop.logged("ns=kit-identify") == 2)
+
+    # One picture for both, since the cards do not stay. Drawn over the window too.
+    def both():
+        shot = desktop.screenshot()
+        # A see-through card changes little around it; the number is what must appear.
+        return all(
+            desktop.difference(unnumbered, shot, middle) > 1000 for middle in MIDDLES
+        )
+
+    wait("a card on each screen", both)
+    # What is underneath shows through, so no patch is the card's plain colour.
+    assert desktop.pixels(BARE_CARD, MIDDLES[1]) < 200 * 140 // 10, (
+        "the card hides what is under it"
+    )
+
+
+@then("the numbers go away by themselves")
+def gone(desktop, unnumbered):
+    for middle in MIDDLES[1:]:
+        wait(
+            "the card to go",
+            lambda region=middle: (
+                desktop.difference(unnumbered, desktop.screenshot(), region) < 200
+            ),
+            10,
+        )
+
+
+@when("I make the second screen the main one")
+def make_main(desktop):
+    desktop.kit("main-screen", "second")
+    wait("the choice", lambda: desktop.logged("main screen second"))
+
+
+@when("I ask for the bar on the main screen only")
+def bar_on_main(desktop):
+    desktop.kit_trial("set", "bar", "main-only", "true")
+
+
+@then("only the second screen has a bar")
+def one_bar(desktop):
+    wait("the first bar to go", lambda: desktop.brightest(CLOCKS[0]) < 0.7, 30)
+    assert desktop.brightest(CLOCKS[1]) > 0.7
+
+
+@then("the volume level shows on the second screen")
+def volume(desktop):
+    first, second = "260x48+190+656", "260x48+830+656"
+    wait("the screens to settle", desktop.settled, 30)
+    desktop.press("KEY_VOLUMEUP")
+    # The filled part of its bar. The pop-up itself is see-through, so its colour is not fixed.
+    wait("the level", lambda: desktop.pixels(FILL, second) > 100)
+    assert desktop.pixels(FILL, first) == 0

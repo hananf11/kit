@@ -1,4 +1,5 @@
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
 import "../theme"
@@ -10,8 +11,27 @@ Scope {
     // Filled by Kit from the settings in part.toml.
     property var settings: ({})
 
+    // The main screen's name, from the compositor.
+    property string mainScreen: ""
+    Process {
+        command: [Quickshell.env("KIT_BIN") || "kit", "watch"]
+        running: true
+        stdout: SplitParser {
+            onRead: line => {
+                const message = JSON.parse(line);
+                if (message.screens)
+                    root.mainScreen = message.screens.find(screen => screen.main)?.name ?? "";
+            }
+        }
+    }
+    // Every screen, unless only the main one is wanted and it is known.
+    readonly property var shownOn: {
+        const main = Quickshell.screens.filter(screen => screen.name === root.mainScreen);
+        return (root.settings["main-only"] ?? false) && main.length > 0 ? main : Quickshell.screens;
+    }
+
     Variants {
-        model: Quickshell.screens
+        model: root.shownOn
 
         PanelWindow {
             id: panel

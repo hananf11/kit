@@ -295,7 +295,7 @@ fn add_panel(
         .position(|x| d.panels.iter().all(|p| p.output != x.output));
     let output = s.add_screen(name.clone());
     let wl_mode = OutMode::from(mode);
-    let factor = (!first).then(|| s.primary().current_scale());
+    let factor = (!first).then(|| s.screens[0].output.current_scale());
     output.change_current_state(Some(wl_mode), Some(Transform::Normal), factor, None);
     output.set_preferred(wl_mode);
     if let Some(stale) = stale {

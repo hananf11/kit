@@ -34,6 +34,10 @@ enum Command {
     Logout,
     /// Set the display scale, from 1 to 3, such as 1.5
     Scale { factor: String },
+    /// Make a screen the main one, by its name, such as eDP-1
+    MainScreen { name: String },
+    /// Show each screen's number and name on it
+    Identify,
     /// Set a keyboard or touchpad setting, such as layout gb or tap off
     Input {
         key: String,
@@ -162,6 +166,8 @@ fn in_session(command: &Command) -> Option<Result<()>> {
         Command::Lock => run::request(&["lock"]),
         Command::Logout => run::request(&["logout"]),
         Command::Scale { factor } => run::request(&["scale", factor]),
+        Command::MainScreen { name } => run::request(&["main-screen", name]),
+        Command::Identify => run::request(&["identify"]),
         Command::Menu => run::request(&["menu"]),
         Command::StatusWidth { pixels } => number("status-width", *pixels),
         Command::Input { key, value } => run::request(&["input", key, value]),
@@ -207,6 +213,8 @@ fn main() -> Result<()> {
         | Command::Lock
         | Command::Logout
         | Command::Scale { .. }
+        | Command::MainScreen { .. }
+        | Command::Identify
         | Command::Menu
         | Command::Watch
         | Command::Workspace { .. }

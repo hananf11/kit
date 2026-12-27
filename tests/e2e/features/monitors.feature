@@ -25,3 +25,19 @@ Feature: More than one monitor
     And I open a terminal on the second screen
     And the second monitor is unplugged
     Then the terminal is on the first screen
+
+  Scenario: each screen can be identified
+    Given a desktop with one screen
+    When a second monitor is plugged in
+    And I open a terminal on the first screen
+    And I ask which screen is which
+    Then both screens show their number over everything, and see-through
+    And the numbers go away by themselves
+
+  Scenario: the bar can stay on the main screen only
+    Given a desktop with one screen
+    When a second monitor is plugged in
+    And I make the second screen the main one
+    And I ask for the bar on the main screen only
+    Then only the second screen has a bar
+    And the volume level shows on the second screen

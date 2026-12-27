@@ -1,4 +1,4 @@
-version = "0.1.0"
-purpose = "Acts on the volume keys and shows the new level over the screen."
+version = "0.2.0"
+purpose = "Acts on the volume keys, shows the new level, and numbers the screens when asked."
 provides = "panel"
 access = []
