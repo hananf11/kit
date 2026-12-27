@@ -197,13 +197,15 @@ Column {
     function isConnected(address) {
         return root.connectedDevices.indexOf(address) >= 0;
     }
+    // How often the Bluetooth devices are asked after, in milliseconds.
+    readonly property int deviceCheck: 3000
     // A connected device is disconnected; any other is connected.
     function toggleDevice(address) {
         const verb = root.isConnected(address) ? "disconnect" : "connect";
         Quickshell.execDetached(["bluetoothctl", verb, address]);
     }
     Timer {
-        interval: 3000
+        interval: root.deviceCheck
         running: true
         repeat: true
         triggeredOnStart: true

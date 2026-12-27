@@ -15,6 +15,8 @@ Row {
     // The bar's icons, and the height its clickable things share.
     readonly property int iconSize: 18
     readonly property int barHeight: 24
+    // As tall as the menu's other rows.
+    readonly property int switchRow: 36
     spacing: Theme.space / 2
     // Filled by Kit from the settings in part.toml.
     property var settings: ({})
@@ -338,17 +340,11 @@ Row {
                         kind: "page"
                         onPicked: root.view = "network"
                     }
-                    Repeater {
-                        id: extra
-                        model: Controls.list
-                        // One row each, whatever the control holds; it cannot take over the menu.
-                        Column {
-                            id: quick
                     // Bluetooth's power, as a switch in the same row style as Wi-Fi's entry.
                     Item {
                         visible: root.view === "" && network.hasBluetooth
                         width: parent.width
-                        height: 36
+                        height: root.switchRow
                         Image {
                             x: Theme.space
                             anchors.verticalCenter: parent.verticalCenter
