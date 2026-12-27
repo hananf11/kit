@@ -365,6 +365,25 @@ Row {
                             onToggled: network.bluetoothPower(!network.bluetoothOn)
                         }
                     }
+                    // Paired devices, each a row that connects it. Adding one is in Settings, where a PIN can be typed.
+                    Repeater {
+                        model: network.bluetoothOn ? network.pairedDevices : []
+                        Entry {
+                            required property var modelData
+                            visible: root.view === ""
+                            icon: "bluetooth"
+                            label: modelData.name
+                            value: "Connect"
+                            kind: "act"
+                            onPicked: network.connectDevice(modelData.address)
+                        }
+                    }
+                    Repeater {
+                        id: extra
+                        model: Controls.list
+                        // One row each, whatever the control holds; it cannot take over the menu.
+                        Column {
+                            id: quick
                             required property url modelData
                             readonly property var item: held.item
                             readonly property bool open: root.section === String(modelData)

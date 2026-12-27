@@ -9,7 +9,7 @@ scenarios("features/controls.feature")
 
 # Rows of the status menu on the 1280x800 test screen.
 SLIDERS = {"brightness": 63, "volume": 99}
-SETTINGS, POWER, SLEEP = 235, 307, 343
+SETTINGS, POWER, SLEEP = 271, 343, 379
 CHANGES = {
     "set brightness": "brightnessctl -q -c backlight set",
     "set the volume": "pactl set-sink-volume",
@@ -340,4 +340,18 @@ def click_bluetooth(desktop):
 @then("Kit asks the Bluetooth tool to turn the adapter off")
 def asked_bluetooth_off(desktop):
     wait("the adapter", lambda: desktop.asked("bluetoothctl power off"), 10)
+
+
+# The first paired device's row, under the Bluetooth switch on the main menu (screen pixels).
+HEADPHONES_ROW = (1100, 235)
+
+
+@when("I click the Headphones row")
+def click_headphones(desktop):
+    desktop.click(*HEADPHONES_ROW)
+
+
+@then("Kit asks the Bluetooth tool to connect to Headphones")
+def asked_connect(desktop):
+    wait("the connect", lambda: desktop.asked("bluetoothctl connect 41:42:43:44:45:46"), 10)
 

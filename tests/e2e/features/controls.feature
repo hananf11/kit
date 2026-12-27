@@ -119,3 +119,8 @@ Feature: Controls in the status menu and settings
     Given a desktop with the status menu open
     When I click the Bluetooth switch
     Then Kit asks the Bluetooth tool to turn the adapter off
+
+  Scenario: a paired device is connected from the status menu
+    Given a desktop with the status menu open
+    When I click the Headphones row
+    Then Kit asks the Bluetooth tool to connect to Headphones

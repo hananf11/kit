@@ -167,12 +167,33 @@ Column {
             }
         }
     }
+    // Paired devices, and their addresses for connecting. Listed only while the adapter is on.
+    property var pairedDevices: []
+    Process {
+        id: pairedList
+        command: ["bluetoothctl", "devices", "Paired"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                // Each line is "Device AA:BB:CC:DD:EE:FF Name".
+                root.pairedDevices = text.split("\n")
+                    .map(line => line.match(/^Device (\S+) (.+)$/))
+                    .filter(m => m !== null)
+                    .map(m => ({ address: m[1], name: m[2] }));
+            }
+        }
+    }
+    function connectDevice(address) {
+        Quickshell.execDetached(["bluetoothctl", "connect", address]);
+    }
     Timer {
         interval: 3000
         running: true
         repeat: true
         triggeredOnStart: true
-        onTriggered: bluetoothState.running = true
+        onTriggered: {
+            bluetoothState.running = true;
+            pairedList.running = true;
+        }
     }
     Process {
         id: state
