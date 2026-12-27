@@ -63,7 +63,8 @@ Scope {
             Slot {
                 name: "right"
                 anchors.right: parent.right
-                anchors.rightMargin: Theme.space
+                // With the status button's own padding, as far in as the clock is on the left.
+                anchors.rightMargin: Theme.space * 1.5
                 // The compositor draws the recording icons to the left of this group.
                 function report() {
                     Quickshell.execDetached([Quickshell.env("KIT_BIN") || "kit", "status-width", String(Math.ceil(width))]);

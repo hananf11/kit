@@ -25,3 +25,10 @@ Feature: Knowing when you are being recorded
     Then the recording indicator appears
     When the screen is scaled to 150 percent
     Then the indicator grows with it and is not cut off
+
+  Scenario: the indicator keeps its distance from an app's icon
+    Given a desktop where nothing is recording
+    And an app with a tray icon
+    When an app starts using the microphone
+    Then the recording indicator appears
+    And there is a full gap between it and the app's icon

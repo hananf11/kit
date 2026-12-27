@@ -25,8 +25,8 @@ const COLOUR: [f32; 3] = [0.95, 0.45, 0.05];
 const SIZE: i32 = 18;
 const GAP: i32 = 12;
 const TOP: i32 = 9;
-/// The bar's margin at the right end.
-const EDGE: i32 = 8;
+/// From the screen's edge to what the bar calls the group's width, plus the gap still to add.
+const EDGE: i32 = 16;
 /// Phosphor's icons as 72 by 72 coverage masks.
 const MASK: usize = 72;
 const MICROPHONE: &[u8] = include_bytes!("../icons/microphone.a8");

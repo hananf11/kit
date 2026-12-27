@@ -2,7 +2,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from desktop import wait
+from desktop import REPO, wait
 from pytest_bdd import given, parsers, scenarios, then, when
 
 scenarios("features/privacy.feature")
@@ -111,3 +111,27 @@ def whole(desktop):
         return 0 < extent(shot, foot)[0] < width / 2
 
     wait("the whole icon", on_its_stem, 15)
+
+
+@given("an app with a tray icon")
+def tray(desktop):
+    fake = str(REPO / "tests/e2e/fakes/tray-app")
+    desktop.kit_session(
+        "spawn", fake, str(desktop.fakes), str(desktop.dir / "quit-tray")
+    )
+    wait("the icon", lambda: desktop.pixels("#FF00FF", BAR_END) > 150, 15)
+
+
+@then("there is a full gap between it and the app's icon")
+def apart(desktop):
+    def gap():
+        shot = str(desktop.screenshot())
+        width, _, left, _ = extent(shot, BAR_END)
+        columns = ["-crop", BAR_END, "+repage", "-fill", "black", "+opaque", "#FF00FF"]
+        columns += ["-fill", "white", "-opaque", "#FF00FF", "-format", "%@", "info:"]
+        box = subprocess.run(
+            ["magick", shot, *columns], capture_output=True, text=True, check=True
+        )
+        return int(box.stdout.split("+")[1]) - (left + width)
+
+    wait("room between the two", lambda: gap() >= 12, 10)

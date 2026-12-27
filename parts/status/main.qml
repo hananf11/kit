@@ -11,7 +11,12 @@ import "../controls"
 
 Row {
     id: root
-    spacing: Theme.space
+    // The bar's icons, and the height its clickable things share.
+    readonly property int iconSize: 18
+    readonly property int barHeight: 24
+    spacing: Theme.space / 2
+    // So the group starts the same distance before its first icon with or without a tray.
+    leftPadding: tray.count > 0 ? Theme.space : 0
     readonly property string kit: Quickshell.env("KIT_BIN") || "kit"
 
     // The one section of the menu that is open: "power", a control's address or none.
@@ -60,30 +65,35 @@ Row {
         source: name === "" ? "" : Icons.url(name, tint)
     }
 
-    // Icons that running apps put in the tray.
-    Repeater {
-        model: SystemTray.items
-        Item {
-            id: trayItem
-            required property var modelData
-            width: 20
-            height: 24
-            IconImage {
-                anchors.centerIn: parent
-                implicitSize: 18
-                source: trayItem.modelData.icon
-            }
-            MouseArea {
-                anchors.fill: parent
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                cursorShape: Qt.PointingHandCursor
-                onClicked: mouse => {
-                    const item = trayItem.modelData;
-                    if (item.hasMenu && (item.onlyMenu || mouse.button === Qt.RightButton)) {
-                        const at = trayItem.mapToItem(null, 0, trayItem.height);
-                        item.display(trayItem.QsWindow.window, at.x, at.y);
-                    } else {
-                        item.activate();
+    // Icons that running apps put in the tray, as far apart as the readings are.
+    Row {
+        visible: tray.count > 0
+        spacing: Theme.space * 1.5
+        Repeater {
+            id: tray
+            model: SystemTray.items
+            Item {
+                id: trayItem
+                required property var modelData
+                width: root.iconSize
+                height: root.barHeight
+                IconImage {
+                    anchors.centerIn: parent
+                    implicitSize: root.iconSize
+                    source: trayItem.modelData.icon
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: mouse => {
+                        const item = trayItem.modelData;
+                        if (item.hasMenu && (item.onlyMenu || mouse.button === Qt.RightButton)) {
+                            const at = trayItem.mapToItem(null, 0, trayItem.height);
+                            item.display(trayItem.QsWindow.window, at.x, at.y);
+                        } else {
+                            item.activate();
+                        }
                     }
                 }
             }
@@ -92,7 +102,7 @@ Row {
 
     Rectangle {
         id: button
-        width: readings.width + 3 * Theme.space
+        width: readings.width + 2 * Theme.space
         height: 24
         radius: height / 2
         color: pointer.containsMouse || popup.visible ? Theme.surface : "transparent"
