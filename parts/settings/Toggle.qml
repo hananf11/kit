@@ -1,5 +1,6 @@
 import QtQuick
 import "../theme"
+import "../motion"
 
 // An on/off switch.
 Rectangle {
@@ -13,6 +14,9 @@ Rectangle {
     color: checked ? Theme.accent : Theme.surface
     border.width: activeFocus ? 2 : 0
     border.color: Theme.text
+    Behavior on color {
+        Tint {}
+    }
     activeFocusOnTab: true
     Keys.onReturnPressed: toggled()
     Keys.onSpacePressed: toggled()
@@ -24,6 +28,9 @@ Rectangle {
         y: 3
         x: toggle.checked ? parent.width - width - 3 : 3
         color: toggle.checked ? Theme.background : Theme.muted
+        Behavior on x {
+            Glide {}
+        }
     }
     MouseArea {
         anchors.fill: parent

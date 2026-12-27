@@ -87,3 +87,25 @@ def below(desktop):
     wait("the drag to end", lambda: desktop.logged("grab end"))
     # The bar is 36 logical pixels tall at any scale.
     assert frames(desktop)[-1][1] == 36, frames(desktop)
+
+
+@then("the window eased in")
+def eased(desktop):
+    wait("the animation", lambda: desktop.logged("animate open"))
+
+
+@when("I turn animations off")
+def still(desktop):
+    desktop.kit_trial("set", "motion", "animations", "false")
+    wait("the compositor to hear", lambda: desktop.logged("animations off"), 10)
+
+
+@when("I snap the window left")
+def snap(desktop):
+    desktop.press("KEY_LEFTALT", "KEY_LEFT")
+    wait("the window to move", lambda: frames(desktop)[-1][0] == 0)
+
+
+@then("nothing was animated")
+def unmoved(desktop):
+    assert not desktop.logged("animate move")

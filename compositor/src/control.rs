@@ -29,9 +29,11 @@ impl Demo {
         if to >= WORKSPACES || to == self.workspace {
             return;
         }
+        let forward = to > self.workspace;
         self.workspace = to;
         eprintln!("kit-compositor: workspace {}", to + 1);
         self.layout();
+        self.slide(forward);
     }
 
     /// Sends the focused window to another workspace, staying on this one.

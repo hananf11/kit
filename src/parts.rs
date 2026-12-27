@@ -47,6 +47,18 @@ pub const BUILTINS: &[(&str, &[File])] = &[
         ],
     ),
     (
+        "motion",
+        &[
+            ("part.toml", include_bytes!("../parts/motion/part.toml")),
+            ("qmldir", include_bytes!("../parts/motion/qmldir")),
+            ("Motion.qml", include_bytes!("../parts/motion/Motion.qml")),
+            ("Appear.qml", include_bytes!("../parts/motion/Appear.qml")),
+            ("Glide.qml", include_bytes!("../parts/motion/Glide.qml")),
+            ("Tint.qml", include_bytes!("../parts/motion/Tint.qml")),
+            ("CHANGES.md", include_bytes!("../parts/motion/CHANGES.md")),
+        ],
+    ),
+    (
         "icons",
         &[
             ("part.toml", include_bytes!("../parts/icons/part.toml")),

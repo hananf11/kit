@@ -4,6 +4,7 @@ import Quickshell.Wayland
 import Quickshell.Widgets
 import QtQuick
 import "../theme"
+import "../motion"
 import "../icons/icons.js" as Icons
 
 Scope {
@@ -85,133 +86,140 @@ Scope {
                 onClicked: root.shown = false
             }
 
-            Rectangle {
+            Appear {
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: parent.height * 0.18
                 width: 560
-                height: column.height + 2 * Theme.space
-                radius: Theme.radius
-                color: Theme.background
-                border.width: 1
-                border.color: Theme.surface
+                height: card.height
+                fromY: -12
 
-                MouseArea {
-                    anchors.fill: parent
-                }
+                Rectangle {
+                    id: card
+                    width: parent.width
+                    height: column.height + 2 * Theme.space
+                    radius: Theme.radius
+                    color: Theme.background
+                    border.width: 1
+                    border.color: Theme.surface
 
-                Column {
-                    id: column
-                    x: Theme.space
-                    y: Theme.space
-                    width: parent.width - 2 * Theme.space
-                    spacing: Theme.space
-
-                    Item {
-                        width: parent.width
-                        height: 40
-
-                        TextInput {
-                            id: entry
-                            anchors.fill: parent
-                            anchors.leftMargin: Theme.space * 1.5
-                            verticalAlignment: TextInput.AlignVCenter
-                            color: Theme.text
-                            font.family: Theme.font
-                            font.pixelSize: Theme.fontSize * 1.3
-                            focus: true
-                            Component.onCompleted: forceActiveFocus()
-                            onTextChanged: {
-                                root.query = text;
-                                root.chosen = 0;
-                            }
-                            Keys.onEscapePressed: root.shown = false
-                            Keys.onUpPressed: root.chosen = Math.max(0, root.chosen - 1)
-                            Keys.onDownPressed: root.chosen = Math.min(root.results.length - 1, root.chosen + 1)
-                            Keys.onReturnPressed: root.run(root.results[root.chosen])
-                        }
-                        Text {
-                            anchors.fill: entry
-                            verticalAlignment: Text.AlignVCenter
-                            visible: entry.text === ""
-                            text: "Search apps and actions"
-                            color: Theme.muted
-                            font.family: Theme.font
-                            font.pixelSize: Theme.fontSize * 1.3
-                        }
+                    MouseArea {
+                        anchors.fill: parent
                     }
 
-                    Rectangle {
-                        width: parent.width
-                        height: 1
-                        color: Theme.surface
-                    }
+                    Column {
+                        id: column
+                        x: Theme.space
+                        y: Theme.space
+                        width: parent.width - 2 * Theme.space
+                        spacing: Theme.space
 
-                    ListView {
-                        id: list
-                        width: parent.width
-                        height: Math.min(contentHeight, 8 * 40)
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-                        model: root.results
-                        currentIndex: root.chosen
-                        delegate: Rectangle {
-                            id: row
-                            required property var modelData
-                            required property int index
-                            width: list.width
+                        Item {
+                            width: parent.width
                             height: 40
-                            radius: Theme.radius
-                            color: index === root.chosen ? Theme.surface : "transparent"
 
-                            IconImage {
-                                id: icon
-                                x: Theme.space
-                                anchors.verticalCenter: parent.verticalCenter
-                                implicitSize: 24
-                                // Kit's actions use its own icons, as does any app without one.
-                                readonly property string own: row.modelData.icon ? Quickshell.iconPath(row.modelData.icon, true) : ""
-                                source: own !== "" ? own : Icons.url(row.modelData.symbol ?? "app-window", Theme.text)
-                            }
-                            Text {
-                                anchors.left: icon.right
+                            TextInput {
+                                id: entry
+                                anchors.fill: parent
                                 anchors.leftMargin: Theme.space * 1.5
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: row.modelData.name
+                                verticalAlignment: TextInput.AlignVCenter
                                 color: Theme.text
                                 font.family: Theme.font
-                                font.pixelSize: Theme.fontSize
+                                font.pixelSize: Theme.fontSize * 1.3
+                                focus: true
+                                Component.onCompleted: forceActiveFocus()
+                                onTextChanged: {
+                                    root.query = text;
+                                    root.chosen = 0;
+                                }
+                                Keys.onEscapePressed: root.shown = false
+                                Keys.onUpPressed: root.chosen = Math.max(0, root.chosen - 1)
+                                Keys.onDownPressed: root.chosen = Math.min(root.results.length - 1, root.chosen + 1)
+                                Keys.onReturnPressed: root.run(root.results[root.chosen])
                             }
                             Text {
-                                anchors.right: parent.right
-                                anchors.rightMargin: Theme.space * 1.5
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: Math.min(implicitWidth, row.width * 0.4)
-                                elide: Text.ElideRight
-                                text: row.modelData.hint
+                                anchors.fill: entry
+                                verticalAlignment: Text.AlignVCenter
+                                visible: entry.text === ""
+                                text: "Search apps and actions"
                                 color: Theme.muted
                                 font.family: Theme.font
-                                font.pixelSize: Theme.smallFontSize
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onPositionChanged: root.chosen = row.index
-                                onClicked: root.run(row.modelData)
+                                font.pixelSize: Theme.fontSize * 1.3
                             }
                         }
-                    }
 
-                    Text {
-                        visible: root.results.length === 0
-                        width: parent.width
-                        height: 40
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        text: "Nothing matches. Try fewer letters."
-                        color: Theme.muted
-                        font.family: Theme.font
-                        font.pixelSize: Theme.fontSize
+                        Rectangle {
+                            width: parent.width
+                            height: 1
+                            color: Theme.surface
+                        }
+
+                        ListView {
+                            id: list
+                            width: parent.width
+                            height: Math.min(contentHeight, 8 * 40)
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            model: root.results
+                            currentIndex: root.chosen
+                            delegate: Rectangle {
+                                id: row
+                                required property var modelData
+                                required property int index
+                                width: list.width
+                                height: 40
+                                radius: Theme.radius
+                                color: index === root.chosen ? Theme.surface : "transparent"
+
+                                IconImage {
+                                    id: icon
+                                    x: Theme.space
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    implicitSize: 24
+                                    // Kit's actions use its own icons, as does any app without one.
+                                    readonly property string own: row.modelData.icon ? Quickshell.iconPath(row.modelData.icon, true) : ""
+                                    source: own !== "" ? own : Icons.url(row.modelData.symbol ?? "app-window", Theme.text)
+                                }
+                                Text {
+                                    anchors.left: icon.right
+                                    anchors.leftMargin: Theme.space * 1.5
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: row.modelData.name
+                                    color: Theme.text
+                                    font.family: Theme.font
+                                    font.pixelSize: Theme.fontSize
+                                }
+                                Text {
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: Theme.space * 1.5
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: Math.min(implicitWidth, row.width * 0.4)
+                                    elide: Text.ElideRight
+                                    text: row.modelData.hint
+                                    color: Theme.muted
+                                    font.family: Theme.font
+                                    font.pixelSize: Theme.smallFontSize
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onPositionChanged: root.chosen = row.index
+                                    onClicked: root.run(row.modelData)
+                                }
+                            }
+                        }
+
+                        Text {
+                            visible: root.results.length === 0
+                            width: parent.width
+                            height: 40
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            text: "Nothing matches. Try fewer letters."
+                            color: Theme.muted
+                            font.family: Theme.font
+                            font.pixelSize: Theme.fontSize
+                        }
                     }
                 }
             }

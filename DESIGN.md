@@ -21,6 +21,7 @@ Warm, friendly and calm. The shell should be quieter than the apps on screen.
 - **Notifications:** bottom right, clear of window buttons.
 - **Lock screen:** light text on the darkened photo in every theme (`Theme.onPhoto`).
 - **Keyboard:** anything focusable shows a ring.
+- **Motion:** quick and quiet, about 160 ms, no bouncing, only after something you did (or a notification arriving). Use `parts/motion`; one switch in Settings turns it off.
 
 Choose or add a theme to restyle everything at once (`themes/*.toml` are the built-in ones).
 

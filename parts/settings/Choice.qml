@@ -1,5 +1,6 @@
 import QtQuick
 import "../theme"
+import "../motion"
 
 // A button, one of a set. Tab reaches it; Enter or Space picks it.
 Rectangle {
@@ -21,6 +22,9 @@ Rectangle {
     border.width: activeFocus ? 2 : 0
     border.color: Theme.text
     opacity: busy ? 0.6 : 1
+    Behavior on color {
+        Tint {}
+    }
     activeFocusOnTab: true
     Keys.onReturnPressed: pick()
     Keys.onSpacePressed: pick()

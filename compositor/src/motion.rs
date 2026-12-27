@@ -1,0 +1,75 @@
+//! Window animations: opening, gliding to a new place and sliding in with a workspace. Only the
+//! picture moves; a window's real place changes at once, so input is never behind.
+
+use std::time::{Duration, Instant};
+
+use smithay::{
+    backend::renderer::utils::with_renderer_surface_state,
+    reexports::wayland_server::protocol::wl_surface::WlSurface,
+    utils::{Logical, Point},
+};
+
+use crate::{Demo, Win};
+
+const LENGTH: Duration = Duration::from_millis(170);
+
+pub struct Motion {
+    start: Instant,
+    /// Where the window is drawn from, relative to where it belongs.
+    offset: Point<f64, Logical>,
+    fade: bool,
+}
+
+impl Win {
+    /// How far from its place to draw the window now, and how solid.
+    pub(crate) fn moving(&self) -> (Point<f64, Logical>, f32) {
+        let Some(motion) = &self.motion else { return ((0.0, 0.0).into(), 1.0) };
+        let t = (motion.start.elapsed().as_secs_f64() / LENGTH.as_secs_f64()).min(1.0);
+        // Fast at first, then settling.
+        let left = (1.0 - t).powi(3);
+        let offset: Point<f64, Logical> = (motion.offset.x * left, motion.offset.y * left).into();
+        (offset, if motion.fade { (1.0 - left) as f32 } else { 1.0 })
+    }
+
+    fn start(&mut self, offset: impl Into<Point<f64, Logical>>, fade: bool) {
+        self.motion = Some(Motion { start: Instant::now(), offset: offset.into(), fade });
+    }
+}
+
+impl Demo {
+    /// A window is drawn from its first picture on, rising into place.
+    pub(crate) fn appear(&mut self, root: &WlSurface) {
+        let animate = self.animate;
+        let Some(window) = self.windows.iter_mut().find(|w| w.window.toplevel().is_some_and(|t| t.wl_surface() == root))
+        else {
+            return;
+        };
+        if window.mapped || !with_renderer_surface_state(root, |s| s.buffer().is_some()).unwrap_or(false) {
+            return;
+        }
+        window.mapped = true;
+        if animate {
+            eprintln!("kit-compositor: animate open");
+            window.start((0.0, 16.0), true);
+        }
+    }
+
+    pub(crate) fn glide(window: &mut Win, from: Point<i32, Logical>, animate: bool) {
+        let to = window.frame.loc;
+        if animate && window.mapped && from != to {
+            eprintln!("kit-compositor: animate move");
+            window.start(((from.x - to.x) as f64, (from.y - to.y) as f64), false);
+        }
+    }
+
+    /// The new workspace's windows come in from the side it is on.
+    pub(crate) fn slide(&mut self, from_the_right: bool) {
+        if !self.animate {
+            return;
+        }
+        let workspace = self.workspace;
+        for window in self.windows.iter_mut().filter(|w| w.workspace == workspace && !w.minimised) {
+            window.start((if from_the_right { 90.0 } else { -90.0 }, 0.0), true);
+        }
+    }
+}

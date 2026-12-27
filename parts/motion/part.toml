@@ -1,0 +1,10 @@
+version = "0.1.0"
+purpose = "How Kit moves: one set of timings for every part."
+provides = "library"
+access = []
+
+[settings.animations]
+type = "bool"
+label = "Animations"
+help = "Menus and windows ease in, and things glide instead of jumping."
+default = true

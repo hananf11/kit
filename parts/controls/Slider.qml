@@ -1,5 +1,6 @@
 import QtQuick
 import "../theme"
+import "../motion"
 import "../icons/icons.js" as Icons
 
 // An icon, a track and the value. Click or drag the track, or use the wheel.
@@ -48,6 +49,11 @@ Item {
                 height: parent.height
                 radius: parent.radius
                 color: Theme.accent
+                Behavior on width {
+                    Glide {
+                        duration: Motion.quick
+                    }
+                }
             }
         }
         MouseArea {

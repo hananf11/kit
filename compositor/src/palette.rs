@@ -45,6 +45,11 @@ impl Demo {
         }
         self.theme_read = changed;
         let Ok(text) = std::fs::read_to_string(&path) else { return };
+        let animate = !text.contains("\"animations\":false");
+        if animate != self.animate {
+            eprintln!("kit-compositor: animations {}", if animate { "on" } else { "off" });
+            self.animate = animate;
+        }
         let old = self.palette;
         self.palette = Palette {
             surface: colour(&text, "surface").unwrap_or(old.surface),

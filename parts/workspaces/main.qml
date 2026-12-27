@@ -2,6 +2,7 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 import "../theme"
+import "../motion"
 
 Row {
     id: root
@@ -52,6 +53,12 @@ Row {
                 height: 22
                 radius: height / 2
                 color: cell.current ? Theme.accent : pointer.containsMouse ? Theme.surface : "transparent"
+                Behavior on width {
+                    Glide {}
+                }
+                Behavior on color {
+                    Tint {}
+                }
                 Text {
                     anchors.centerIn: parent
                     text: cell.modelData

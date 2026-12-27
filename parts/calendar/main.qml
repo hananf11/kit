@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../theme"
+import "../motion"
 import "../icons/icons.js" as Icons
 
 Rectangle {
@@ -57,6 +58,9 @@ Rectangle {
         height: 32
         radius: height / 2
         color: available && hover.containsMouse ? Theme.surface : "transparent"
+        Behavior on color {
+            Tint {}
+        }
 
         Image {
             anchors.centerIn: parent
@@ -91,156 +95,160 @@ Rectangle {
         implicitHeight: page.height + 4 * Theme.space
         color: "transparent"
 
-        Rectangle {
+        Appear {
+            shown: popup.visible
             anchors.fill: parent
-            radius: Theme.radius
-            color: Theme.background
-            border.width: 1
-            border.color: Theme.surface
+            Rectangle {
+                anchors.fill: parent
+                radius: Theme.radius
+                color: Theme.background
+                border.width: 1
+                border.color: Theme.surface
 
-            WheelHandler {
-                onWheel: event => clock.offset += event.angleDelta.y > 0 ? -1 : 1
-            }
+                WheelHandler {
+                    onWheel: event => clock.offset += event.angleDelta.y > 0 ? -1 : 1
+                }
 
-            Column {
-                id: page
-                anchors.centerIn: parent
-                width: 7 * 36 + (clock.weekNumbers ? 28 : 0)
-                spacing: Theme.space
-
-                // Today, whichever month is showing.
                 Column {
-                    leftPadding: Theme.space
-                    bottomPadding: Theme.space
-                    Text {
-                        color: Theme.muted
-                        font.family: Theme.font
-                        font.pixelSize: Theme.fontSize
-                        text: Qt.formatDate(time.date, "dddd")
-                    }
-                    Text {
-                        color: Theme.text
-                        font.family: Theme.font
-                        font.pixelSize: Theme.fontSize * 2
-                        font.weight: Font.Bold
-                        text: Qt.formatDate(time.date, "d MMMM")
-                    }
-                }
+                    id: page
+                    anchors.centerIn: parent
+                    width: 7 * 36 + (clock.weekNumbers ? 28 : 0)
+                    spacing: Theme.space
 
-                Rectangle {
-                    width: parent.width
-                    height: 1
-                    color: Theme.surface
-                }
-
-                Item {
-                    width: parent.width
-                    height: 32
-
-                    Text {
-                        anchors.left: parent.left
-                        anchors.leftMargin: Theme.space
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: Theme.text
-                        font.family: Theme.font
-                        font.pixelSize: Theme.fontSize
-                        font.bold: true
-                        text: Qt.formatDate(clock.shown, "MMMM yyyy")
-                    }
-                    Row {
-                        anchors.right: parent.right
-                        Step {
-                            icon: "caret-left"
-                            onPicked: clock.offset--
+                    // Today, whichever month is showing.
+                    Column {
+                        leftPadding: Theme.space
+                        bottomPadding: Theme.space
+                        Text {
+                            color: Theme.muted
+                            font.family: Theme.font
+                            font.pixelSize: Theme.fontSize
+                            text: Qt.formatDate(time.date, "dddd")
                         }
-                        Step {
-                            text: "Today"
-                            available: clock.offset !== 0
-                            onPicked: clock.offset = 0
-                        }
-                        Step {
-                            icon: "caret-right"
-                            onPicked: clock.offset++
+                        Text {
+                            color: Theme.text
+                            font.family: Theme.font
+                            font.pixelSize: Theme.fontSize * 2
+                            font.weight: Font.Bold
+                            text: Qt.formatDate(time.date, "d MMMM")
                         }
                     }
-                }
 
-                GridLayout {
-                    width: parent.width
-                    columns: clock.weekNumbers ? 2 : 1
-                    rowSpacing: 4
-                    columnSpacing: 0
+                    Rectangle {
+                        width: parent.width
+                        height: 1
+                        color: Theme.surface
+                    }
 
                     Item {
-                        visible: clock.weekNumbers
-                        implicitWidth: 28
-                        implicitHeight: 1
-                    }
+                        width: parent.width
+                        height: 32
 
-                    DayOfWeekRow {
-                        Layout.fillWidth: true
-                        spacing: 0
-                        padding: 0
-                        delegate: Text {
-                            required property string shortName
-                            text: shortName
-                            color: Theme.muted
+                        Text {
+                            anchors.left: parent.left
+                            anchors.leftMargin: Theme.space
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: Theme.text
                             font.family: Theme.font
-                            font.pixelSize: Theme.smallFontSize
-                            horizontalAlignment: Text.AlignHCenter
+                            font.pixelSize: Theme.fontSize
+                            font.bold: true
+                            text: Qt.formatDate(clock.shown, "MMMM yyyy")
                         }
-                    }
-
-                    WeekNumberColumn {
-                        visible: clock.weekNumbers
-                        Layout.fillHeight: true
-                        implicitWidth: 28
-                        spacing: 0
-                        padding: 0
-                        month: clock.shown.getMonth()
-                        year: clock.shown.getFullYear()
-                        delegate: Text {
-                            required property int weekNumber
-                            text: weekNumber
-                            color: Theme.muted
-                            opacity: 0.6
-                            font.family: Theme.font
-                            font.pixelSize: Theme.smallFontSize
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                    }
-
-                    MonthGrid {
-                        Layout.fillWidth: true
-                        spacing: 0
-                        padding: 0
-                        month: clock.shown.getMonth()
-                        year: clock.shown.getFullYear()
-                        delegate: Item {
-                            id: day
-                            required property var model
-                            readonly property bool inMonth: model.month === clock.shown.getMonth()
-                            implicitWidth: 36
-                            implicitHeight: 32
-
-                            Rectangle {
-                                anchors.centerIn: parent
-                                width: 30
-                                height: 30
-                                radius: height / 2
-                                visible: day.model.today && day.inMonth
-                                color: Theme.accent
+                        Row {
+                            anchors.right: parent.right
+                            Step {
+                                icon: "caret-left"
+                                onPicked: clock.offset--
                             }
-                            Text {
-                                anchors.centerIn: parent
-                                text: day.model.day
-                                color: day.model.today && day.inMonth ? Theme.background
-                                    : day.model.date.getDay() % 6 === 0 ? Theme.muted : Theme.text
+                            Step {
+                                text: "Today"
+                                available: clock.offset !== 0
+                                onPicked: clock.offset = 0
+                            }
+                            Step {
+                                icon: "caret-right"
+                                onPicked: clock.offset++
+                            }
+                        }
+                    }
+
+                    GridLayout {
+                        width: parent.width
+                        columns: clock.weekNumbers ? 2 : 1
+                        rowSpacing: 4
+                        columnSpacing: 0
+
+                        Item {
+                            visible: clock.weekNumbers
+                            implicitWidth: 28
+                            implicitHeight: 1
+                        }
+
+                        DayOfWeekRow {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            padding: 0
+                            delegate: Text {
+                                required property string shortName
+                                text: shortName
+                                color: Theme.muted
                                 font.family: Theme.font
-                                font.pixelSize: Theme.fontSize
-                                font.bold: day.model.today && day.inMonth
-                                opacity: day.inMonth ? 1 : 0.3
+                                font.pixelSize: Theme.smallFontSize
+                                horizontalAlignment: Text.AlignHCenter
+                            }
+                        }
+
+                        WeekNumberColumn {
+                            visible: clock.weekNumbers
+                            Layout.fillHeight: true
+                            implicitWidth: 28
+                            spacing: 0
+                            padding: 0
+                            month: clock.shown.getMonth()
+                            year: clock.shown.getFullYear()
+                            delegate: Text {
+                                required property int weekNumber
+                                text: weekNumber
+                                color: Theme.muted
+                                opacity: 0.6
+                                font.family: Theme.font
+                                font.pixelSize: Theme.smallFontSize
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+
+                        MonthGrid {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            padding: 0
+                            month: clock.shown.getMonth()
+                            year: clock.shown.getFullYear()
+                            delegate: Item {
+                                id: day
+                                required property var model
+                                readonly property bool inMonth: model.month === clock.shown.getMonth()
+                                implicitWidth: 36
+                                implicitHeight: 32
+
+                                Rectangle {
+                                    anchors.centerIn: parent
+                                    width: 30
+                                    height: 30
+                                    radius: height / 2
+                                    visible: day.model.today && day.inMonth
+                                    color: Theme.accent
+                                }
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: day.model.day
+                                    color: day.model.today && day.inMonth ? Theme.background
+                                        : day.model.date.getDay() % 6 === 0 ? Theme.muted : Theme.text
+                                    font.family: Theme.font
+                                    font.pixelSize: Theme.fontSize
+                                    font.bold: day.model.today && day.inMonth
+                                    opacity: day.inMonth ? 1 : 0.3
+                                }
                             }
                         }
                     }

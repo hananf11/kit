@@ -5,6 +5,7 @@ import Quickshell.Services.UPower
 import Quickshell.Widgets
 import QtQuick
 import "../theme"
+import "../motion"
 import "../icons/icons.js" as Icons
 import "../controls"
 
@@ -201,77 +202,81 @@ Row {
         implicitHeight: list.height + 2 * Theme.space
         color: "transparent"
 
-        Rectangle {
+        Appear {
+            shown: popup.visible
             anchors.fill: parent
-            radius: Theme.radius
-            color: Theme.background
-            border.width: 1
-            border.color: Theme.surface
+            Rectangle {
+                anchors.fill: parent
+                radius: Theme.radius
+                color: Theme.background
+                border.width: 1
+                border.color: Theme.surface
 
-            Column {
-                id: list
-                x: Theme.space
-                y: Theme.space
-                width: parent.width - 2 * Theme.space
+                Column {
+                    id: list
+                    x: Theme.space
+                    y: Theme.space
+                    width: parent.width - 2 * Theme.space
 
-                Brightness {
-                    width: parent.width
-                }
-                Sound {
-                    id: sound
-                    width: parent.width
-                }
-                Network {
-                    id: network
-                    width: parent.width
-                }
-                Entry {
-                    visible: network.available
-                    icon: network.icon
-                    label: network.connected !== "" ? network.connected : "Not connected"
-                    value: "Networks"
-                    onPicked: root.settings_("Network")
-                }
-                Entry {
-                    visible: root.hasBattery
-                    label: "Battery"
-                    icon: root.batteryIcon
-                    value: root.batteryText
-                }
-                Entry {
-                    label: "Settings"
-                    icon: "gear"
-                    onPicked: root.settings_("")
-                }
-                Entry {
-                    label: "Lock screen"
-                    icon: "lock"
-                    onPicked: {
-                        popup.visible = false;
-                        Quickshell.execDetached([root.kit, "lock"]);
+                    Brightness {
+                        width: parent.width
                     }
-                }
-                Entry {
-                    icon: "power"
-                    label: "Power"
-                    value: root.powerOpen ? "Hide" : "Sleep, restart, shut down"
-                    onPicked: {
-                        root.powerOpen = !root.powerOpen;
-                        root.confirming = "";
+                    Sound {
+                        id: sound
+                        width: parent.width
                     }
-                }
-                Repeater {
-                    model: root.powerOpen ? [
-                        { name: "Sleep", run: ["systemctl", "suspend"] },
-                        { name: "Restart", run: ["systemctl", "reboot"] },
-                        { name: "Shut down", run: ["systemctl", "poweroff"] },
-                        { name: "Log out", run: [root.kit, "logout"] }
-                    ] : []
+                    Network {
+                        id: network
+                        width: parent.width
+                    }
                     Entry {
-                        required property var modelData
-                        icon: ""
-                        label: root.confirming === modelData.name ? "Click again to " + modelData.name.toLowerCase() : modelData.name
-                        onPicked: root.power(modelData.name, modelData.run)
+                        visible: network.available
+                        icon: network.icon
+                        label: network.connected !== "" ? network.connected : "Not connected"
+                        value: "Networks"
+                        onPicked: root.settings_("Network")
+                    }
+                    Entry {
+                        visible: root.hasBattery
+                        label: "Battery"
+                        icon: root.batteryIcon
+                        value: root.batteryText
+                    }
+                    Entry {
+                        label: "Settings"
+                        icon: "gear"
+                        onPicked: root.settings_("")
+                    }
+                    Entry {
+                        label: "Lock screen"
+                        icon: "lock"
+                        onPicked: {
+                            popup.visible = false;
+                            Quickshell.execDetached([root.kit, "lock"]);
+                        }
+                    }
+                    Entry {
+                        icon: "power"
+                        label: "Power"
+                        value: root.powerOpen ? "Hide" : "Sleep, restart, shut down"
+                        onPicked: {
+                            root.powerOpen = !root.powerOpen;
+                            root.confirming = "";
+                        }
+                    }
+                    Repeater {
+                        model: root.powerOpen ? [
+                            { name: "Sleep", run: ["systemctl", "suspend"] },
+                            { name: "Restart", run: ["systemctl", "reboot"] },
+                            { name: "Shut down", run: ["systemctl", "poweroff"] },
+                            { name: "Log out", run: [root.kit, "logout"] }
+                        ] : []
+                        Entry {
+                            required property var modelData
+                            icon: ""
+                            label: root.confirming === modelData.name ? "Click again to " + modelData.name.toLowerCase() : modelData.name
+                            onPicked: root.power(modelData.name, modelData.run)
+                        }
                     }
                 }
             }

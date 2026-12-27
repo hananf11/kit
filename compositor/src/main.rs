@@ -3,6 +3,7 @@
 //! title bars, wlr layer-shell, ext-foreign-toplevel-list and ext-session-lock.
 mod control;
 mod drm;
+mod motion;
 mod palette;
 mod scale;
 
@@ -159,6 +160,9 @@ enum Action { SnapLeft, SnapRight, Spawn, Close, Lock, Settings, Quit, Menu, Cyc
 
 struct Win {
     id: u32,
+    /// Has drawn something, so it is on screen.
+    mapped: bool,
+    motion: Option<motion::Motion>,
     minimised: bool,
     /// Where to go back to from maximised.
     restore: Option<(Place, Rectangle<i32, Logical>)>,
@@ -185,6 +189,7 @@ struct Demo {
     watchers: Vec<std::os::unix::net::UnixStream>,
     published: String,
     palette: palette::Palette,
+    animate: bool,
     theme_read: Option<std::time::SystemTime>,
     locked: bool,
     lock_surfaces: Vec<LockSurface>,
@@ -274,6 +279,7 @@ impl Demo {
         let z = self.zone();
         let top = self.top();
         let dragging = self.grab.is_some();
+        let animate = self.animate;
         for (i, w) in self.windows.iter_mut().enumerate() {
             let (fx, fy, fw, fh) = match w.place {
                 Place::Center => {
@@ -289,6 +295,9 @@ impl Demo {
             let want = Rectangle::new((fx, fy).into(), (fw, fh).into());
             w.frame = want;
             if !dragging && w.logged != want {
+                if w.logged.size.w > 0 {
+                    Self::glide(w, w.logged.loc, animate);
+                }
                 w.logged = want;
                 eprintln!("kit-compositor: window at {fx},{fy} size {fw}x{fh}");
             }
@@ -695,16 +704,19 @@ impl Demo {
         layers(&mut out, r, &[Layer::Overlay, Layer::Top], &self.output);
         let top = self.top();
         for i in (0..self.windows.len()).rev() {
-            if !self.visible(&self.windows[i]) {
+            if !self.visible(&self.windows[i]) || !self.windows[i].mapped {
                 continue;
             }
             let bar = self.title_bar(i);
             let focused = Some(i) == top;
             let w = &mut self.windows[i];
             let f = w.frame;
+            let (offset, alpha) = w.moving();
+            let shift = offset.to_physical(factor).to_i32_round();
             let cloc: Point<i32, Logical> = (f.loc.x + BORDER, f.loc.y + TITLE).into();
             let origin: Point<i32, Logical> = cloc - w.window.geometry().loc;
-            out.extend(w.window.render_elements::<Elem<GlesRenderer>>(r, origin.to_physical_precise_round(factor), scale, 1.0));
+            let at: Point<i32, Physical> = origin.to_physical_precise_round(factor);
+            out.extend(w.window.render_elements::<Elem<GlesRenderer>>(r, at + shift, scale, alpha));
             let bc = if focused { self.palette.accent } else { self.palette.surface };
             let (ch, cw) = (f.size.h - TITLE, f.size.w);
             let sides = [
@@ -715,14 +727,14 @@ impl Demo {
             for (k, (size, pos)) in sides.into_iter().enumerate() {
                 w.sides[k].update(size, col(bc));
                 let p: Point<i32, Physical> = Point::<i32, Logical>::from(pos).to_f64().to_physical(factor).to_i32_round();
-                out.push(Elem::Solid(SolidColorRenderElement::from_buffer(&w.sides[k], p, scale, 1.0, Kind::Unspecified)));
+                out.push(Elem::Solid(SolidColorRenderElement::from_buffer(&w.sides[k], p + shift, scale, alpha, Kind::Unspecified)));
             }
-            let p: Point<f64, Physical> = f.loc.to_f64().to_physical(factor);
+            let p: Point<f64, Physical> = (f.loc.to_f64() + offset).to_physical(factor);
             // Drawn in screen pixels, shown at its logical size.
             let shown = Some((f.size.w, TITLE).into());
             let pixels = ((f.size.w as f64 * factor).round(), (TITLE as f64 * factor).round());
             let whole = Some(Rectangle::from_size(pixels.into()));
-            if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(r, p, &bar, None, whole, shown, Kind::Unspecified) {
+            if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(r, p, &bar, Some(alpha), whole, shown, Kind::Unspecified) {
                 out.push(Elem::Mem(e));
             }
         }
@@ -826,6 +838,7 @@ impl CompositorHandler for Demo {
         if !is_sync_subsurface(surface) {
             let mut root = surface.clone();
             while let Some(p) = get_parent(&root) { root = p; }
+            self.appear(&root);
             if let Some(w) = self.windows.iter().find(|w| w.window.toplevel().unwrap().wl_surface() == &root) {
                 w.window.on_commit();
                 if !w.window.toplevel().unwrap().is_initial_configure_sent() {
@@ -857,6 +870,8 @@ impl XdgShellHandler for Demo {
         self.next_id += 1;
         self.windows.push(Win {
             id: self.next_id,
+            mapped: false,
+            motion: None,
             minimised: false,
             restore: None,
             workspace: self.workspace,
@@ -1113,6 +1128,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         watchers: vec![],
         published: String::new(),
         palette: Default::default(),
+        animate: true,
         theme_read: None,
         grab: None,
         log_ptr: std::env::var_os("KIT_LOG_POINTER").is_some(),

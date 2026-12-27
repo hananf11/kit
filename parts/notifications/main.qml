@@ -4,6 +4,7 @@ import Quickshell.Wayland
 import Quickshell.Widgets
 import QtQuick
 import "../theme"
+import "../motion"
 import "../icons/icons.js" as Icons
 
 Scope {
@@ -40,6 +41,11 @@ Scope {
             id: stack
             width: parent.width
             spacing: Theme.space
+            move: Transition {
+                Glide {
+                    properties: "y"
+                }
+            }
 
             Repeater {
                 model: server.trackedNotifications
@@ -56,6 +62,19 @@ Scope {
                     color: Theme.background
                     border.width: urgent ? 2 : 1
                     border.color: urgent ? Theme.danger : Theme.surface
+
+                    property bool arrived: false
+                    Component.onCompleted: arrived = true
+                    opacity: arrived ? 1 : 0
+                    transform: Translate {
+                        x: card.arrived ? 0 : 40
+                        Behavior on x {
+                            Glide {}
+                        }
+                    }
+                    Behavior on opacity {
+                        Glide {}
+                    }
 
                     // Urgent ones stay until dismissed, as do any being read.
                     Timer {

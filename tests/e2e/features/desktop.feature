@@ -28,3 +28,10 @@ Feature: Working on the desktop
       | scale |
       | 100   |
       | 150   |
+
+  Scenario: windows animate unless animations are turned off
+    Given a desktop with a window open at 100 percent
+    Then the window eased in
+    When I turn animations off
+    And I snap the window left
+    Then nothing was animated

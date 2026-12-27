@@ -2,6 +2,7 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 import "../theme"
+import "../motion"
 import "../controls"
 
 // Kit's settings window. It knows nothing about particular parts: it draws whatever
@@ -37,7 +38,7 @@ FloatingWindow {
     property string page: Quickshell.env("KIT_PAGE") || "Appearance"
     // A part's settings are on its own page, except the two that are about looks.
     function pageOf(part) {
-        return part === "wallpaper" || part === "bar" ? "Appearance" : part[0].toUpperCase() + part.slice(1);
+        return part === "wallpaper" || part === "bar" || part === "motion" ? "Appearance" : part[0].toUpperCase() + part.slice(1);
     }
     readonly property var pages: Array.from(new Set(["Appearance", "Display", "Sound", "Network"]
         .concat(root.settings.map(s => root.pageOf(s.part)))))
@@ -165,6 +166,21 @@ FloatingWindow {
             id: page
             width: parent.width
             spacing: 3 * Theme.space
+
+            NumberAnimation {
+                id: arrive
+                target: page
+                property: "opacity"
+                from: 0
+                to: 1
+                duration: Motion.normal
+            }
+            Connections {
+                target: root
+                function onPageChanged() {
+                    arrive.restart();
+                }
+            }
 
             Label {
                 text: root.page
