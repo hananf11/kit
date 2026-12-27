@@ -144,9 +144,11 @@ Row {
                     visible: name !== ""
                 }
             }
+            // Something to click where there is nothing to report.
             Icon {
                 anchors.verticalCenter: parent.verticalCenter
-                name: "power"
+                visible: network.connected === "" && !sound.available && !root.hasBattery
+                name: "caret-down"
             }
         }
         MouseArea {

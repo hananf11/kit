@@ -1,0 +1,4 @@
+version = "0.1.0"
+purpose = "Acts on the volume keys and shows the new level over the screen."
+provides = "panel"
+access = []

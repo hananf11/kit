@@ -23,16 +23,29 @@ pub struct Motion {
 impl Win {
     /// How far from its place to draw the window now, and how solid.
     pub(crate) fn moving(&self) -> (Point<f64, Logical>, f32) {
-        let Some(motion) = &self.motion else { return ((0.0, 0.0).into(), 1.0) };
+        let Some(motion) = &self.motion else {
+            return ((0.0, 0.0).into(), 1.0);
+        };
         let t = (motion.start.elapsed().as_secs_f64() / LENGTH.as_secs_f64()).min(1.0);
         // Fast at first, then settling.
         let left = (1.0 - t).powi(3);
         let offset: Point<f64, Logical> = (motion.offset.x * left, motion.offset.y * left).into();
-        (offset, if motion.fade { (1.0 - left) as f32 } else { 1.0 })
+        (
+            offset,
+            if motion.fade {
+                (1.0 - left) as f32
+            } else {
+                1.0
+            },
+        )
     }
 
     fn start(&mut self, offset: impl Into<Point<f64, Logical>>, fade: bool) {
-        self.motion = Some(Motion { start: Instant::now(), offset: offset.into(), fade });
+        self.motion = Some(Motion {
+            start: Instant::now(),
+            offset: offset.into(),
+            fade,
+        });
     }
 }
 
@@ -41,11 +54,16 @@ impl Demo {
     /// Returns whether the window has just appeared.
     pub(crate) fn appear(&mut self, root: &WlSurface) -> bool {
         let animate = self.animate;
-        let Some(window) = self.windows.iter_mut().find(|w| w.window.toplevel().is_some_and(|t| t.wl_surface() == root))
+        let Some(window) = self
+            .windows
+            .iter_mut()
+            .find(|w| w.window.toplevel().is_some_and(|t| t.wl_surface() == root))
         else {
             return false;
         };
-        if window.mapped || !with_renderer_surface_state(root, |s| s.buffer().is_some()).unwrap_or(false) {
+        if window.mapped
+            || !with_renderer_surface_state(root, |s| s.buffer().is_some()).unwrap_or(false)
+        {
             return false;
         }
         window.mapped = true;
@@ -90,5 +108,17 @@ impl Demo {
         }
         let t = start.elapsed().as_secs_f64() / LENGTH.as_secs_f64();
         (t < 1.0).then(|| (to * (1.0 - (1.0 - t).powi(3)), 0.0).into())
+    }
+
+    /// Where to draw the wallpaper: once when still, and once per workspace while they slide.
+    pub(crate) fn background_offsets(&self) -> Vec<Point<f64, Logical>> {
+        if let Some((_, start, to)) = self.leaving {
+            let t = start.elapsed().as_secs_f64() / LENGTH.as_secs_f64();
+            if t < 1.0 {
+                let old = to * (1.0 - (1.0 - t).powi(3));
+                return vec![(old, 0.0).into(), (old - to, 0.0).into()];
+            }
+        }
+        vec![(0.0, 0.0).into()]
     }
 }

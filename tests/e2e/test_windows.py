@@ -37,7 +37,12 @@ def placed(desktop, x, y, width, height):
     wait("the window to be there", lambda: frame(desktop) == (x, y, width, height), 10)
 
 
-EDGES = {"left edge": (2, 400), "right edge": (1277, 400), "top edge": (640, 40), "middle": (640, 300)}
+EDGES = {
+    "left edge": (2, 400),
+    "right edge": (1277, 400),
+    "top edge": (640, 40),
+    "middle": (640, 300),
+}
 
 
 @when(parsers.parse("I drag the window to the {edge}"))
@@ -54,7 +59,13 @@ def hold(desktop, seen):
 
 @then("the left half is highlighted")
 def highlighted(desktop, seen):
-    wait("the preview", lambda: desktop.difference(seen["before"], desktop.screenshot(), LEFT_HALF) > 3000, 10)
+    wait(
+        "the preview",
+        lambda: (
+            desktop.difference(seen["before"], desktop.screenshot(), LEFT_HALF) > 3000
+        ),
+        10,
+    )
 
 
 @when("I let go")
@@ -84,10 +95,21 @@ def move_and_follow(desktop, number):
 
 @then("the screen shows the window")
 def shows(desktop, seen):
-    wait("the window", lambda: desktop.difference(seen["empty"], desktop.screenshot(), "300x200+800+300") > 3000, 10)
+    wait(
+        "the window",
+        lambda: (
+            desktop.difference(seen["empty"], desktop.screenshot(), "300x200+800+300")
+            > 3000
+        ),
+        10,
+    )
 
 
 @then("the app under the pointer has it")
 def pointed(desktop):
     # Without a pointer of its own the app would show no cursor request at all.
-    wait("the app to set its cursor", lambda: desktop.logged("kit-compositor: cursor "), 10)
+    wait(
+        "the app to set its cursor",
+        lambda: desktop.logged("kit-compositor: cursor "),
+        10,
+    )

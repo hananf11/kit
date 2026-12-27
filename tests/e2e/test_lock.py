@@ -40,7 +40,11 @@ def hidden(desktop, before):
 def typing_shows(desktop):
     empty = desktop.screenshot()
     desktop.type("abc")
-    wait("dots", lambda: desktop.difference(empty, desktop.screenshot(), PASSWORD_BOX) > 50, 10)
+    wait(
+        "dots",
+        lambda: desktop.difference(empty, desktop.screenshot(), PASSWORD_BOX) > 50,
+        10,
+    )
 
 
 @then("a wrong password does not unlock it")
@@ -58,7 +62,11 @@ def right_password(desktop, before):
     wait("the unlock", lambda: desktop.logged("session unlocked"))
     # The clock may have ticked, so a few pixels may differ.
     try:
-        wait("the desktop", lambda: desktop.difference(before, desktop.screenshot()) < 5000, 10)
+        wait(
+            "the desktop",
+            lambda: desktop.difference(before, desktop.screenshot()) < 5000,
+            10,
+        )
     except AssertionError:
         shutil.copy(before, REPO / "target/before.png")
         raise

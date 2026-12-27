@@ -19,7 +19,12 @@ CHANGES = {
 def menu_open(desktop):
     closed = desktop.screenshot()
     desktop.click(1250, 18)
-    wait("the menu", lambda: desktop.difference(closed, desktop.screenshot(), "270x180+1000+46") > 4000)
+    wait(
+        "the menu",
+        lambda: (
+            desktop.difference(closed, desktop.screenshot(), "270x180+1000+46") > 4000
+        ),
+    )
     wait("the menu to fill", desktop.settled)
 
 
@@ -57,7 +62,7 @@ def join(desktop, name):
     desktop.click(350, 340)
     wait("the list of networks", lambda: desktop.asked("device wifi list"), 15)
     time.sleep(2)
-    desktop.click(522, 332)
+    desktop.click(522, 408)
     time.sleep(1)
     desktop.type("secret")
     desktop.press("KEY_ENTER")
@@ -87,6 +92,7 @@ def empty(desktop):
 def level(desktop):
     wait("the level", lambda: desktop.pixels(FILL, TRACK) > 200, 10)
 
+
 MICROPHONE, MIC_TRACK = 135, "170x8+1038+132"
 CHANGES |= {
     "mute the microphone": "pactl set-source-mute @DEFAULT_SOURCE@ toggle",
@@ -94,7 +100,7 @@ CHANGES |= {
     "use the headset microphone": "pactl set-default-source headset-mic",
 }
 # Each dropdown on the sound page, and its second choice once open.
-DROPDOWN = {"output": ((700, 355), (700, 427)), "microphone": ((700, 478), (700, 550))}
+DROPDOWN = {"output": ((700, 355), (700, 436)), "microphone": ((700, 478), (700, 558))}
 
 
 @when("I click the microphone")
@@ -141,8 +147,57 @@ def again(desktop):
 
 @then("the same window comes back")
 def one(desktop, empty):
-    wait("the window to come forward", lambda: desktop.logged("kit-compositor: presented"), 15)
+    wait(
+        "the window to come forward",
+        lambda: desktop.logged("kit-compositor: presented"),
+        15,
+    )
     time.sleep(3)
     # Closing one window leaves none.
     desktop.press("KEY_LEFTALT", "KEY_Q")
-    wait("an empty desktop", lambda: desktop.difference(empty, desktop.screenshot(), "600x400+340+200") < 3000, 15)
+    wait(
+        "an empty desktop",
+        lambda: (
+            desktop.difference(empty, desktop.screenshot(), "600x400+340+200") < 3000
+        ),
+        15,
+    )
+
+
+@then("saved results were shown before searching")
+def saved_first(desktop):
+    calls = desktop.fakes.read_text()
+    assert -1 < calls.find("--rescan no") < calls.find("--rescan auto")
+
+
+CHANGES |= {
+    "turn the volume up": "pactl set-sink-volume @DEFAULT_SINK@ +5%",
+    "mute the speakers": "pactl set-sink-mute @DEFAULT_SINK@ toggle",
+}
+KEYS = {"volume up": "KEY_VOLUMEUP", "mute": "KEY_MUTE", "mic mute": "KEY_MICMUTE"}
+OVERLAY = "260x48+510+656"
+
+
+@given("a desktop", target_fixture="before")
+def plain(desktop):
+    wait("the desktop to settle", desktop.settled)
+    return desktop.screenshot()
+
+
+@when(parsers.parse("I press the {key} key"))
+def press(desktop, key):
+    desktop.press(KEYS[key])
+
+
+@then("the level is shown over the screen and then goes away")
+def overlay(desktop, before):
+    wait(
+        "the overlay",
+        lambda: desktop.difference(before, desktop.screenshot(), OVERLAY) > 400,
+        10,
+    )
+    wait(
+        "the overlay to go",
+        lambda: desktop.difference(before, desktop.screenshot(), OVERLAY) < 300,
+        10,
+    )

@@ -3,6 +3,6 @@ echo "nmcli $*" >>"$KIT_FAKES_LOG"
 case "$*" in
   "-t -f TYPE,STATE,CONNECTION device") echo "wifi:disconnected:" ;;
   "radio wifi") echo enabled ;;
-  *"device wifi list") echo "80:WPA2:Cafe Kit" ;;
+  *"device wifi list"*) echo "80:WPA2:Cafe Kit" ;;
   "--ask device wifi connect "*) IFS= read -r secret; echo "password on stdin: $secret" >>"$KIT_FAKES_LOG" ;;
 esac

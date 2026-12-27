@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 failed=0
-if grep -rnE '#!?\[(allow|expect|ignore)' src tests; then
+if grep -rnE '#!?\[(allow|expect|ignore)' src tests compositor/src; then
   echo "guard: silencing a lint or test needs the owner's approval" >&2
   failed=1
 fi
@@ -13,5 +13,5 @@ while IFS= read -r file; do
     echo "guard: $file has $lines lines (limit 500)" >&2
     failed=1
   fi
-done < <(git ls-files 'src/*.rs' 'tests/*.rs' '*.qml' '*.sh' 'scripts/*')
+done < <(git ls-files 'src/*.rs' 'compositor/src/*.rs' 'tests/*.rs' 'tests/*.py' '*.qml' '*.sh' 'scripts/*')
 exit "$failed"

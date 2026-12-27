@@ -7,5 +7,10 @@ cd "$(dirname "$0")/.."
 cargo fmt --check
 cargo clippy --locked --all-targets -q -- -D warnings
 cargo test --locked -q
+# The compositor and the tests are held to the same standard as the rest.
+cargo fmt --manifest-path compositor/Cargo.toml --check
+cargo clippy --manifest-path compositor/Cargo.toml --locked --all-targets -q -- -D warnings
+uvx -q ruff@0.16.8 format --check tests
+uvx -q ruff@0.16.8 check tests
 ci/guard.sh
 ci/e2e.sh

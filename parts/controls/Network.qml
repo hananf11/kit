@@ -4,13 +4,20 @@ import QtQuick
 import "../theme"
 import "../icons/icons.js" as Icons
 
-// Wi-Fi, through NetworkManager's nmcli. Passwords go to it on stdin, never in its arguments.
+// Wi-Fi and Ethernet, through NetworkManager's nmcli. Passwords go to it on stdin, never in its arguments.
 Column {
     id: root
     property bool available: false
     property bool enabled_: true
     property string connected: ""
     property bool wired: false
+    property string wifiName: ""
+    // "", "connected", "unavailable" (no cable) or "disconnected".
+    property string cable: ""
+    property bool checked: false
+    // Saved results come first; "searched" once a fresh search has answered.
+    property bool cached: false
+    property bool searched: false
     // Shows the list of networks, not just the current one.
     property bool list: false
     property var networks: []
@@ -37,7 +44,7 @@ Column {
         join_.running = true;
     }
     function pick(network) {
-        if (network.name === root.connected)
+        if (network.name === root.wifiName)
             return;
         if (network.secured && !root.known.includes(network.name))
             root.asking = root.asking === network.name ? "" : network.name;
@@ -74,17 +81,30 @@ Column {
         stdout: StdioCollector {
             onStreamFinished: {
                 const rows = text.split("\n").map(root.fields);
-                const up = type => rows.find(f => f[0] === type && f[1] === "connected");
+                const up = type => rows.find(f => f[0] === type && f[1].startsWith("connected"));
+                const cables = rows.filter(f => f[0] === "ethernet" && f[1] !== "unmanaged");
                 root.available = rows.some(f => f[0] === "wifi" || f[0] === "ethernet");
-                root.wired = !up("wifi") && !!up("ethernet");
-                root.connected = up("wifi") ? up("wifi")[2] : root.wired ? "Wired" : "";
+                // A cable carries the traffic when there are both.
+                root.wired = !!up("ethernet");
+                root.wifiName = up("wifi") ? up("wifi")[2] : "";
+                root.cable = root.wired ? "connected" : cables.length === 0 ? ""
+                    : cables.every(f => f[1] === "unavailable") ? "unavailable" : "disconnected";
+                root.connected = root.wired ? "Wired" : root.wifiName;
+                root.checked = true;
                 root.enabled_ = !rows.some(f => f[0] === "radio" && f[1] === "disabled");
             }
         }
     }
     Process {
         id: scan
-        command: ["nmcli", "-t", "-f", "SIGNAL,SECURITY,SSID", "device", "wifi", "list"]
+        command: ["nmcli", "-t", "-f", "SIGNAL,SECURITY,SSID", "device", "wifi", "list", "--rescan", root.cached ? "auto" : "no"]
+        onExited: if (!root.cached) {
+            root.cached = true;
+            again.interval = 100;
+            again.restart();
+        } else {
+            root.searched = true;
+        }
         environment: ({ LC_ALL: "C" })
         stdout: StdioCollector {
             onStreamFinished: {
@@ -97,7 +117,7 @@ Column {
                 // Rows must not move while someone is typing a password under them.
                 if (root.asking === "")
                     root.networks = Array.from(found.values()).sort((a, b) =>
-                        (b.name === root.connected) - (a.name === root.connected) || b.signal - a.signal).slice(0, 8);
+                        (b.name === root.wifiName) - (a.name === root.wifiName) || b.signal - a.signal).slice(0, 8);
             }
         }
     }
@@ -129,17 +149,100 @@ Column {
         onTriggered: root.refresh()
     }
 
+    // Information only: muted label, no hover.
+    component Now: Item {
+        property alias icon: mark.source
+        property alias label: name.text
+        property alias value: detail.text
+        width: root.width
+        height: 36
+        Image {
+            id: mark
+            x: Theme.space
+            anchors.verticalCenter: parent.verticalCenter
+            sourceSize: Qt.size(18, 18)
+        }
+        Text {
+            id: name
+            anchors.left: mark.right
+            anchors.leftMargin: Theme.space * 1.5
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width * 0.6
+            elide: Text.ElideRight
+            textFormat: Text.PlainText
+            color: Theme.text
+            font.family: Theme.font
+            font.pixelSize: Theme.fontSize
+        }
+        Text {
+            id: detail
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.space * 1.5
+            anchors.verticalCenter: parent.verticalCenter
+            color: Theme.muted
+            font.family: Theme.font
+            font.pixelSize: Theme.smallFontSize
+        }
+    }
+    component Heading: Text {
+        topPadding: 2 * Theme.space
+        color: Theme.text
+        font.family: Theme.font
+        font.pixelSize: Theme.fontSize
+        font.weight: Font.Bold
+    }
+
+    Now {
+        visible: root.list && root.cable !== ""
+        icon: Icons.url("plugs-connected", Theme.text)
+        label: "Ethernet"
+        value: root.cable === "connected" ? "Connected" : root.cable === "unavailable" ? "Cable unplugged" : "Not connected"
+    }
+    Now {
+        visible: root.list
+        icon: Icons.url("wifi-high", Theme.text)
+        label: root.wifiName !== "" ? root.wifiName : "Wi-Fi"
+        value: !root.checked ? "Checking\u2026" : !root.available ? "NetworkManager is not answering"
+            : !root.enabled_ ? "Off" : root.wifiName !== "" ? "Connected" : "Not connected"
+    }
+    Heading {
+        visible: root.list && root.enabled_
+        text: "Other networks"
+    }
+    Row {
+        visible: root.list && root.enabled_ && !root.searched
+        height: 36
+        leftPadding: Theme.space
+        spacing: Theme.space * 1.5
+        Image {
+            anchors.verticalCenter: parent.verticalCenter
+            sourceSize: Qt.size(18, 18)
+            source: Icons.url("circle-notch", Theme.muted)
+            RotationAnimator on rotation {
+                from: 0
+                to: 360
+                duration: 900
+                loops: Animation.Infinite
+                running: root.list && !root.searched
+            }
+        }
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Looking for networks\u2026"
+            color: Theme.muted
+            font.family: Theme.font
+            font.pixelSize: Theme.fontSize
+        }
+    }
     Text {
-        visible: root.list && root.networks.length === 0
-        width: parent.width
-        wrapMode: Text.Wrap
-        text: !root.available ? "NetworkManager is not answering." : !root.enabled_ ? "Wi-Fi is off." : "No networks found yet."
+        visible: root.list && root.enabled_ && root.searched && root.networks.every(x => x.name === root.wifiName)
+        text: "No other networks found."
         color: Theme.muted
         font.family: Theme.font
         font.pixelSize: Theme.fontSize
     }
     Repeater {
-        model: root.list && root.enabled_ ? root.networks : []
+        model: root.list && root.enabled_ ? root.networks.filter(x => x.name !== root.wifiName) : []
         Column {
             id: entry
             required property var modelData
@@ -151,7 +254,7 @@ Column {
                 width: parent.width
                 height: 40
                 radius: Theme.radius
-                color: entry.name === root.connected || hover.containsMouse ? Theme.surface : "transparent"
+                color: hover.containsMouse ? Theme.surface : "transparent"
                 Image {
                     id: mark
                     x: Theme.space
@@ -176,7 +279,7 @@ Column {
                     anchors.right: parent.right
                     anchors.rightMargin: Theme.space * 1.5
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.joining === entry.name ? "Connecting\u2026" : entry.name === root.connected ? "Connected"
+                    text: root.joining === entry.name ? "Connecting\u2026"
                         : entry.modelData.secured ? "Password" : "Open"
                     color: Theme.muted
                     font.family: Theme.font

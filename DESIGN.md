@@ -18,7 +18,11 @@ Warm, friendly and calm. The shell should be quieter than the apps on screen.
 - **Bar:** clock left, workspaces centre, status right, with percentages beside sound and battery.
 - **Settings:** a sidebar with one page per area. On/off is a switch. "Reset" appears only after a change.
 - **The look says what a click does:** a caret right opens a window, a caret down or up opens and closes a section, no caret acts at once. Information that does nothing is muted, with no hover and no pointing hand. The same look never means two things.
-- **Choosing one of several** (an audio device) is a dropdown: the current one with a caret, the others below on click, the one in use ticked.
+- **Choosing one of several** (an audio device) is a dropdown: the current one with a caret, the choices on click, the one in use ticked.
+- **Popovers float:** a list of choices opens over the page and moves nothing under it. A click outside or Escape closes it.
+- **Keys answer on screen:** a key that changes a level shows it briefly, low in the middle, without taking focus or clicks.
+- **A workspace is its wallpaper and windows:** they move together; the bar stays put.
+- **Now first, then the rest:** show what is connected or in use at once, never behind a search. While something is loading, say so with a spinner and words.
 - **Menus stay short:** a control gets one row when closed. Its details open below on click, only one section is open at a time, and an open section scrolls after about four items. The menu draws the row and limits the height, so a new control cannot break this.
 - **Power:** such a section; restart and shut down ask twice.
 - **Notifications:** bottom right, clear of window buttons.

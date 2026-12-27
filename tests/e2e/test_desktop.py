@@ -16,7 +16,10 @@ def running(desktop):
 def terminal(desktop):
     empty = desktop.screenshot()
     desktop.press("KEY_LEFTALT", "KEY_ENTER")
-    wait("the terminal", lambda: desktop.difference(empty, desktop.screenshot(), MIDDLE) > 50000)
+    wait(
+        "the terminal",
+        lambda: desktop.difference(empty, desktop.screenshot(), MIDDLE) > 50000,
+    )
     return empty
 
 
@@ -27,12 +30,18 @@ def switch(desktop, number):
 
 @then("the terminal is out of sight")
 def gone(desktop, empty):
-    wait("an empty workspace", lambda: desktop.difference(empty, desktop.screenshot(), MIDDLE) < 5000)
+    wait(
+        "an empty workspace",
+        lambda: desktop.difference(empty, desktop.screenshot(), MIDDLE) < 5000,
+    )
 
 
 @then("the terminal is back")
 def back(desktop, empty):
-    wait("the terminal", lambda: desktop.difference(empty, desktop.screenshot(), MIDDLE) > 50000)
+    wait(
+        "the terminal",
+        lambda: desktop.difference(empty, desktop.screenshot(), MIDDLE) > 50000,
+    )
 
 
 @when(parsers.parse('I open the action menu and choose "{words}"'))
@@ -56,23 +65,32 @@ def notify(desktop):
 
 @then("it shows at the bottom right")
 def shown(desktop, empty):
-    wait("the notification", lambda: desktop.difference(empty, desktop.screenshot(), CORNER) > 10000)
+    wait(
+        "the notification",
+        lambda: desktop.difference(empty, desktop.screenshot(), CORNER) > 10000,
+    )
 
 
 def frames(desktop):
     """Where the compositor has put the window, each time it moved: (x, y) in logical pixels."""
     lines = [line for line in desktop.text().splitlines() if "window at " in line]
-    return [tuple(int(n) for n in line.split("window at ")[1].split()[0].split(",")) for line in lines]
+    return [
+        tuple(int(n) for n in line.split("window at ")[1].split()[0].split(","))
+        for line in lines
+    ]
 
 
-@given(parsers.parse("a desktop with a window open at {percent:d} percent"), target_fixture="window")
+@given(
+    parsers.parse("a desktop with a window open at {percent:d} percent"),
+    target_fixture="window",
+)
 def window_at(desktop, percent):
     factor = percent / 100
     desktop.kit("scale", str(factor))
     desktop.press("KEY_LEFTALT", "KEY_ENTER")
     wait("the window", lambda: frames(desktop))
     wait("the window to draw", desktop.settled)
-    x, y = frames(desktop)[-1]
+    _x, y = frames(desktop)[-1]
     # The middle of its title bar, in screen pixels.
     return {"title": (640, int((y + 14) * factor))}
 

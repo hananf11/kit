@@ -30,7 +30,10 @@ impl Demo {
         let z = self.zone();
         match place {
             Place::Left => Rectangle::new(z.loc, (z.size.w / 2, z.size.h).into()),
-            Place::Right => Rectangle::new((z.loc.x + z.size.w / 2, z.loc.y).into(), (z.size.w - z.size.w / 2, z.size.h).into()),
+            Place::Right => Rectangle::new(
+                (z.loc.x + z.size.w / 2, z.loc.y).into(),
+                (z.size.w - z.size.w / 2, z.size.h).into(),
+            ),
             _ => z,
         }
     }

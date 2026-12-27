@@ -22,7 +22,16 @@ def pictures(desktop):
     # Names starting with a digit sort before the system's pictures.
     for number in range(12):
         colour = {0: CURRENT, 11: WANTED}.get(number, f"#30{number * 16:02X}30")
-        subprocess.run(["magick", "-size", "320x200", f"xc:{colour}", str(folder / f"0-{number:02}.png")], check=True)
+        subprocess.run(
+            [
+                "magick",
+                "-size",
+                "320x200",
+                f"xc:{colour}",
+                str(folder / f"0-{number:02}.png"),
+            ],
+            check=True,
+        )
     desktop.kit_trial("set", "wallpaper", "picture", "0-00")
     wait("my current wallpaper", lambda: desktop.pixels(CURRENT, BACKGROUND) > 30000)
 

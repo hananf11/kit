@@ -1,6 +1,7 @@
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import QtQuick.Templates as T
 import "../theme"
 import "../icons/icons.js" as Icons
 
@@ -12,7 +13,6 @@ Column {
     property bool input: false
     // Offers a choice of device under the slider.
     property bool devices: false
-    property bool choosing: false
     readonly property var chosen: sinks.find(d => d.name === current) ?? null
     readonly property string kind: input ? "source" : "sink"
     readonly property string standard: input ? "@DEFAULT_SOURCE@" : "@DEFAULT_SINK@"
@@ -103,7 +103,7 @@ Column {
             root.pactl(["set-" + root.kind + "-mute", root.standard, "toggle"]);
         }
     }
-    // A dropdown: the device in use, with the others under it once clicked.
+    // A dropdown: the device in use, with the choices floating under it once clicked.
     component Device: Rectangle {
         property alias label: name.text
         property alias arrow: caret.source
@@ -140,25 +140,51 @@ Column {
         }
     }
     Device {
+        id: picker
         visible: root.devices && root.chosen !== null
         border.width: 1
         border.color: Theme.surface
         label: root.chosen?.description ?? ""
-        arrow: Icons.url(root.choosing ? "caret-up" : "caret-down", Theme.muted)
-        onPicked: root.choosing = !root.choosing
-    }
-    Repeater {
-        model: root.devices && root.choosing ? root.sinks : []
-        Device {
-            required property var modelData
-            label: modelData.description
-            // The one in use is ticked.
-            arrow: modelData.name === root.current ? Icons.url("check", Theme.accent) : ""
-            onPicked: {
-                root.current = modelData.name;
-                root.pactl(["set-default-" + root.kind, modelData.name]);
-                // Last: closing the list destroys the row running this.
-                root.choosing = false;
+        arrow: Icons.url(choices.visible ? "caret-up" : "caret-down", Theme.muted)
+        onPicked: choices.visible ? choices.close() : choices.open()
+
+        T.Popup {
+            id: choices
+            y: picker.height + 4
+            width: picker.width
+            implicitHeight: Math.min(options.height + 2 * padding, 216)
+            padding: 4
+            // A click elsewhere closes it; one on the dropdown itself is left to the dropdown.
+            closePolicy: T.Popup.CloseOnEscape | T.Popup.CloseOnPressOutsideParent
+            background: Rectangle {
+                radius: Theme.radius
+                color: Theme.background
+                border.width: 1
+                border.color: Theme.muted
+            }
+            contentItem: Flickable {
+                contentHeight: options.height
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+                Column {
+                    id: options
+                    width: parent.width
+                    Repeater {
+                        model: root.sinks
+                        Device {
+                            required property var modelData
+                            width: options.width
+                            label: modelData.description
+                            // The one in use is ticked.
+                            arrow: modelData.name === root.current ? Icons.url("check", Theme.accent) : ""
+                            onPicked: {
+                                root.current = modelData.name;
+                                root.pactl(["set-default-" + root.kind, modelData.name]);
+                                choices.close();
+                            }
+                        }
+                    }
+                }
             }
         }
     }

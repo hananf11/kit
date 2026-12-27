@@ -2,7 +2,7 @@ import time
 from pathlib import Path
 
 from desktop import wait
-from pytest_bdd import given, parsers, scenarios, then, when
+from pytest_bdd import given, scenarios, then, when
 
 scenarios("features/drives.feature")
 
@@ -13,7 +13,12 @@ DRIVES, EJECT, LAST = (1060, 207), (1232, 249), (1232, 417)
 def open_menu(desktop):
     closed = desktop.screenshot()
     desktop.click(1250, 18)
-    wait("the menu", lambda: desktop.difference(closed, desktop.screenshot(), "270x180+1000+46") > 4000)
+    wait(
+        "the menu",
+        lambda: (
+            desktop.difference(closed, desktop.screenshot(), "270x180+1000+46") > 4000
+        ),
+    )
     wait("the menu to fill", desktop.settled)
     desktop.click(*DRIVES)
     wait("the drives", desktop.settled)
@@ -54,7 +59,11 @@ def last(desktop):
 
 @then("the sixth drive is powered off")
 def sixth(desktop):
-    wait("the last drive", lambda: desktop.asked("power-off --no-user-interaction -b /dev/sd6"), 10)
+    wait(
+        "the last drive",
+        lambda: desktop.asked("power-off --no-user-interaction -b /dev/sd6"),
+        10,
+    )
 
 
 @then("Settings is still just below the drives")
@@ -83,7 +92,11 @@ def eject(desktop):
 
 @then("both partitions are unmounted and the stick is powered off")
 def ejected(desktop):
-    wait("the stick to power off", lambda: desktop.asked("power-off --no-user-interaction -b /dev/sda"), 10)
+    wait(
+        "the stick to power off",
+        lambda: desktop.asked("power-off --no-user-interaction -b /dev/sda"),
+        10,
+    )
     for part in ("sda1", "sda2"):
         assert desktop.asked(f"unmount --no-user-interaction -b /dev/{part}")
 

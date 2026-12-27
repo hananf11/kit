@@ -20,6 +20,7 @@ scripts/try
 | Alt+PageUp, Alt+PageDown | previous, next workspace |
 | Alt+Tab | next window |
 | `kit scale 1.5`, or Settings → Display | display scale |
+| volume and mute keys, or `kit volume up` | change the level and show it |
 | Alt+Enter | terminal |
 | Alt+Q | close the window |
 | Alt+Left, Alt+Right | snap |

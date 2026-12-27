@@ -33,7 +33,11 @@ impl Demo {
 
     /// The screen's size in the pixels windows and the pointer are placed in.
     pub(crate) fn screen(&self) -> Size<i32, Logical> {
-        let mode = self.output.current_mode().map(|m| m.size).unwrap_or_default();
+        let mode = self
+            .output
+            .current_mode()
+            .map(|m| m.size)
+            .unwrap_or_default();
         mode.to_f64().to_logical(self.scale()).to_i32_round()
     }
 
@@ -52,13 +56,18 @@ impl Demo {
             return false;
         }
         let factor = (factor * 120.0).round() / 120.0;
-        self.output.change_current_state(None, None, Some(Scale::Fractional(factor)), None);
+        self.output
+            .change_current_state(None, None, Some(Scale::Fractional(factor)), None);
         eprintln!("kit-compositor: scale {factor:.3}");
         let surfaces: Vec<WlSurface> = self
             .windows
             .iter()
             .filter_map(|w| w.window.toplevel().map(|t| t.wl_surface().clone()))
-            .chain(layer_map_for_output(&self.output).layers().map(|l| l.wl_surface().clone()))
+            .chain(
+                layer_map_for_output(&self.output)
+                    .layers()
+                    .map(|l| l.wl_surface().clone()),
+            )
             .chain(self.lock_surfaces.iter().map(|l| l.wl_surface().clone()))
             .collect();
         for surface in &surfaces {

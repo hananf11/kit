@@ -94,6 +94,14 @@ pub const BUILTINS: &[(&str, &[File])] = &[
         ],
     ),
     (
+        "osd",
+        &[
+            ("part.toml", include_bytes!("../parts/osd/part.toml")),
+            ("main.qml", include_bytes!("../parts/osd/main.qml")),
+            ("CHANGES.md", include_bytes!("../parts/osd/CHANGES.md")),
+        ],
+    ),
+    (
         "bar",
         &[
             ("part.toml", include_bytes!("../parts/bar/part.toml")),

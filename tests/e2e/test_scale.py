@@ -19,7 +19,11 @@ def set_scale(desktop):
 
 @then("the bar is half as tall again")
 def taller(desktop, before):
-    wait("the taller bar", lambda: desktop.difference(before, desktop.screenshot(), GROWN) > 300, 20)
+    wait(
+        "the taller bar",
+        lambda: desktop.difference(before, desktop.screenshot(), GROWN) > 300,
+        20,
+    )
 
 
 @then("clicking the larger clock opens the calendar")
@@ -27,4 +31,10 @@ def calendar(desktop):
     wait("the screen to settle", desktop.settled)
     closed = desktop.screenshot()
     desktop.click(120, 27)
-    wait("the calendar", lambda: desktop.difference(closed, desktop.screenshot(), "400x400+10+70") > 40000, 15)
+    wait(
+        "the calendar",
+        lambda: (
+            desktop.difference(closed, desktop.screenshot(), "400x400+10+70") > 40000
+        ),
+        15,
+    )

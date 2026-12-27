@@ -25,6 +25,7 @@ Feature: Controls in the status menu and settings
     When I click Settings
     And I open the network page and join "Cafe Kit" with a password
     Then the password reaches the network tool without appearing in its arguments
+    And saved results were shown before searching
 
   Scenario: muting shows the volume as nothing
     Given a desktop with the status menu open
@@ -55,3 +56,15 @@ Feature: Controls in the status menu and settings
     Given a desktop with settings open
     When I open settings again
     Then the same window comes back
+
+  Scenario Outline: the volume keys change the level and show it
+    Given a desktop
+    When I press the <key> key
+    Then Kit asks the system to <change>
+    And the level is shown over the screen and then goes away
+
+    Examples:
+      | key       | change              |
+      | volume up | turn the volume up  |
+      | mute      | mute the speakers   |
+      | mic mute  | mute the microphone |

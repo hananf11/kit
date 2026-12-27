@@ -6,7 +6,11 @@ use smithay::{
     backend::{
         allocator::Fourcc,
         renderer::{
-            element::{Kind, memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement}, surface::render_elements_from_surface_tree},
+            element::{
+                Kind,
+                memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
+                surface::render_elements_from_surface_tree,
+            },
             gles::GlesRenderer,
         },
     },
@@ -49,8 +53,19 @@ fn load(icon: CursorIcon, size: u32) -> Option<Image> {
     let image = images.into_iter().min_by_key(|i| i.size.abs_diff(size))?;
     let (w, h) = (image.width as i32, image.height as i32);
     // Premultiplied, blue first: what ARGB8888 is in memory.
-    let buffer = MemoryRenderBuffer::from_slice(&image.pixels_rgba_to_bgra(), Fourcc::Argb8888, (w, h), 1, Transform::Normal, None);
-    Some(Image { buffer, hotspot: (image.xhot as i32, image.yhot as i32), pixels: (w, h) })
+    let buffer = MemoryRenderBuffer::from_slice(
+        &image.pixels_rgba_to_bgra(),
+        Fourcc::Argb8888,
+        (w, h),
+        1,
+        Transform::Normal,
+        None,
+    );
+    Some(Image {
+        buffer,
+        hotspot: (image.xhot as i32, image.yhot as i32),
+        pixels: (w, h),
+    })
 }
 
 trait Bgra {
@@ -59,37 +74,60 @@ trait Bgra {
 
 impl Bgra for xcursor::parser::Image {
     fn pixels_rgba_to_bgra(&self) -> Vec<u8> {
-        self.pixels_rgba.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0], p[3]]).collect()
+        self.pixels_rgba
+            .chunks_exact(4)
+            .flat_map(|p| [p[2], p[1], p[0], p[3]])
+            .collect()
     }
 }
 
 impl Demo {
     pub(crate) fn set_cursor(&mut self, status: CursorImageStatus) {
-        if let CursorImageStatus::Named(icon) = status {
-            if self.log_ptr {
-                eprintln!("kit-compositor: cursor {}", icon.name());
-            }
+        if let CursorImageStatus::Named(icon) = status
+            && self.log_ptr
+        {
+            eprintln!("kit-compositor: cursor {}", icon.name());
         }
         self.cursor = status;
     }
 
-    pub(crate) fn cursor_elements(&mut self, r: &mut GlesRenderer, out: &mut Vec<Elem<GlesRenderer>>) {
+    pub(crate) fn cursor_elements(
+        &mut self,
+        r: &mut GlesRenderer,
+        out: &mut Vec<Elem<GlesRenderer>>,
+    ) {
         if !self.cursor_seen {
             return;
         }
         let factor = self.scale();
         let at = |hot: (i32, i32)| -> Point<f64, Physical> {
-            (self.pos.x * factor - f64::from(hot.0), self.pos.y * factor - f64::from(hot.1)).into()
+            (
+                self.pos.x * factor - f64::from(hot.0),
+                self.pos.y * factor - f64::from(hot.1),
+            )
+                .into()
         };
         // Kit's own shapes, for moving and resizing windows, win over what an app asked for.
-        let status = self.window_cursor().map_or_else(|| self.cursor.clone(), CursorImageStatus::Named);
+        let status = self
+            .window_cursor()
+            .map_or_else(|| self.cursor.clone(), CursorImageStatus::Named);
         match status {
             CursorImageStatus::Hidden => {}
             CursorImageStatus::Surface(surface) => {
                 let hot = hotspot(&surface);
-                let hot = ((f64::from(hot.0) * factor) as i32, (f64::from(hot.1) * factor) as i32);
+                let hot = (
+                    (f64::from(hot.0) * factor) as i32,
+                    (f64::from(hot.1) * factor) as i32,
+                );
                 let at = at(hot).to_i32_round();
-                out.extend(render_elements_from_surface_tree(r, &surface, at, factor, 1.0, Kind::Cursor));
+                out.extend(render_elements_from_surface_tree(
+                    r,
+                    &surface,
+                    at,
+                    factor,
+                    1.0,
+                    Kind::Cursor,
+                ));
             }
             CursorImageStatus::Named(icon) => {
                 let size = (f64::from(SIZE) * factor).round() as u32;
@@ -98,15 +136,31 @@ impl Demo {
                     .loaded
                     .entry((icon, size))
                     .or_insert_with(|| {
-                        load(icon, size).or_else(|| load(CursorIcon::Default, size)).map(std::rc::Rc::new)
+                        load(icon, size)
+                            .or_else(|| load(CursorIcon::Default, size))
+                            .map(std::rc::Rc::new)
                     })
                     .clone();
                 let Some(image) = image else { return };
                 let (w, h) = image.pixels;
                 let whole = Some(Rectangle::from_size((f64::from(w), f64::from(h)).into()));
                 // The picture is already in screen pixels, so it is shown at its logical size.
-                let shown = Some(((f64::from(w) / factor).round() as i32, (f64::from(h) / factor).round() as i32).into());
-                if let Ok(element) = MemoryRenderBufferRenderElement::from_buffer(r, at(image.hotspot), &image.buffer, None, whole, shown, Kind::Cursor) {
+                let shown = Some(
+                    (
+                        (f64::from(w) / factor).round() as i32,
+                        (f64::from(h) / factor).round() as i32,
+                    )
+                        .into(),
+                );
+                if let Ok(element) = MemoryRenderBufferRenderElement::from_buffer(
+                    r,
+                    at(image.hotspot),
+                    &image.buffer,
+                    None,
+                    whole,
+                    shown,
+                    Kind::Cursor,
+                ) {
                     out.push(Elem::Mem(element));
                 }
             }
@@ -120,7 +174,9 @@ fn hotspot(surface: &WlSurface) -> (i32, i32) {
             .data_map
             .get::<CursorImageSurfaceData>()
             .and_then(|data| data.lock().ok())
-            .map_or((0, 0), |attributes| (attributes.hotspot.x, attributes.hotspot.y))
+            .map_or((0, 0), |attributes| {
+                (attributes.hotspot.x, attributes.hotspot.y)
+            })
     })
 }
 

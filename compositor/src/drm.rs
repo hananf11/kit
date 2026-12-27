@@ -4,7 +4,10 @@ use std::time::Duration;
 
 use smithay::{
     backend::{
-        allocator::{Fourcc, gbm::{GbmAllocator, GbmBufferFlags, GbmDevice}},
+        allocator::{
+            Fourcc,
+            gbm::{GbmAllocator, GbmBufferFlags, GbmDevice},
+        },
         drm::{
             DrmDevice, DrmDeviceFd, DrmEvent,
             compositor::{FrameFlags, PrimaryPlaneElement},
@@ -20,7 +23,10 @@ use smithay::{
     },
     output::Mode as OutMode,
     reexports::{
-        calloop::{EventLoop, timer::{TimeoutAction, Timer}},
+        calloop::{
+            EventLoop,
+            timer::{TimeoutAction, Timer},
+        },
         drm::control::{Device as _, ModeTypeFlags, connector},
         input::Libinput,
         rustix::fs::OFlags,
@@ -31,8 +37,14 @@ use smithay::{
 
 use crate::{BACKGROUND, Demo, Elem, col};
 
-type Screen = DrmOutput<GbmAllocator<DrmDeviceFd>, GbmFramebufferExporter<DrmDeviceFd>, (), DrmDeviceFd>;
-type Manager = DrmOutputManager<GbmAllocator<DrmDeviceFd>, GbmFramebufferExporter<DrmDeviceFd>, (), DrmDeviceFd>;
+type Screen =
+    DrmOutput<GbmAllocator<DrmDeviceFd>, GbmFramebufferExporter<DrmDeviceFd>, (), DrmDeviceFd>;
+type Manager = DrmOutputManager<
+    GbmAllocator<DrmDeviceFd>,
+    GbmFramebufferExporter<DrmDeviceFd>,
+    (),
+    DrmDeviceFd,
+>;
 
 pub struct Drm {
     pub renderer: GlesRenderer,
@@ -52,7 +64,10 @@ impl Drm {
     }
 }
 
-pub fn start(event_loop: &mut EventLoop<'static, Demo>, state: &mut Demo) -> Result<(), Box<dyn std::error::Error>> {
+pub fn start(
+    event_loop: &mut EventLoop<'static, Demo>,
+    state: &mut Demo,
+) -> Result<(), Box<dyn std::error::Error>> {
     let handle = event_loop.handle();
     let (mut session, notifier) = LibSeatSession::new()?;
     let seat = session.seat();
@@ -61,7 +76,10 @@ pub fn start(event_loop: &mut EventLoop<'static, Demo>, state: &mut Demo) -> Res
         None => primary_gpu(&seat)?.ok_or("no graphics device")?,
     };
     eprintln!("kit: using {}", path.display());
-    let fd = session.open(&path, OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK)?;
+    let fd = session.open(
+        &path,
+        OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK,
+    )?;
     let fd = DrmDeviceFd::new(DeviceFd::from(fd));
     let (device, drm_events) = DrmDevice::new(fd.clone(), true)?;
     let gbm = GbmDevice::new(fd.clone())?;
@@ -78,18 +96,27 @@ pub fn start(event_loop: &mut EventLoop<'static, Demo>, state: &mut Demo) -> Res
         .filter_map(|&handle| device.get_connector(handle, true).ok())
         .filter(|c| c.state() == connector::State::Connected && !c.modes().is_empty())
         .find_map(|c| {
-            let crtc = c.encoders().iter()
+            let crtc = c
+                .encoders()
+                .iter()
                 .filter_map(|&e| device.get_encoder(e).ok())
                 .find_map(|e| resources.filter_crtcs(e.possible_crtcs()).first().copied())?;
             Some((c, crtc))
         })
         .ok_or("no connected screen")?;
-    let mode = *connector.modes().iter()
+    let mode = *connector
+        .modes()
+        .iter()
         .find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED))
         .unwrap_or(&connector.modes()[0]);
 
     let wl_mode = OutMode::from(mode);
-    state.output.change_current_state(Some(wl_mode), Some(Transform::Normal), None, Some((0, 0).into()));
+    state.output.change_current_state(
+        Some(wl_mode),
+        Some(Transform::Normal),
+        None,
+        Some((0, 0).into()),
+    );
     state.output.set_preferred(wl_mode);
     // A first guess from how dense the screen is; Settings changes it.
     let dense = connector.size().filter(|mm| mm.0 > 0).map_or(1.0, |mm| {
@@ -101,7 +128,10 @@ pub fn start(event_loop: &mut EventLoop<'static, Demo>, state: &mut Demo) -> Res
     let render_formats = renderer.egl_context().dmabuf_render_formats().clone();
     let mut manager = Manager::new(
         device,
-        GbmAllocator::new(gbm.clone(), GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT),
+        GbmAllocator::new(
+            gbm.clone(),
+            GbmBufferFlags::RENDERING | GbmBufferFlags::SCANOUT,
+        ),
         GbmFramebufferExporter::new(gbm.clone(), None.into()),
         Some(gbm),
         [Fourcc::Argb8888, Fourcc::Xrgb8888],
@@ -120,10 +150,20 @@ pub fn start(event_loop: &mut EventLoop<'static, Demo>, state: &mut Demo) -> Res
 
     // Without this, apps that draw with the GPU fall back to software rendering.
     let mut dmabuf = DmabufState::new();
-    dmabuf.create_global::<Demo>(&state.dh, renderer.egl_context().dmabuf_texture_formats().clone());
+    dmabuf.create_global::<Demo>(
+        &state.dh,
+        renderer.egl_context().dmabuf_texture_formats().clone(),
+    );
     state.dmabuf = dmabuf;
 
-    state.drm = Some(Drm { renderer, session: session.clone(), manager, screen, flipping: false, active: true });
+    state.drm = Some(Drm {
+        renderer,
+        session: session.clone(),
+        manager,
+        screen,
+        flipping: false,
+        active: true,
+    });
 
     handle.insert_source(drm_events, |event, _, s| match event {
         DrmEvent::VBlank(_) => {
@@ -137,18 +177,28 @@ pub fn start(event_loop: &mut EventLoop<'static, Demo>, state: &mut Demo) -> Res
         DrmEvent::Error(err) => eprintln!("kit: graphics error: {err}"),
     })?;
 
-    let mut libinput = Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(session.into());
-    libinput.udev_assign_seat(&seat).map_err(|()| "cannot open input devices")?;
-    handle.insert_source(LibinputInputBackend::new(libinput.clone()), |event, _, s| match event {
-        InputEvent::Keyboard { event } => s.key(event.key_code(), event.state(), Event::time(&event)),
-        InputEvent::PointerMotion { event } => {
-            let to = s.pos + event.delta();
-            s.pointer_motion(to, Event::time(&event));
-        }
-        InputEvent::PointerAxis { event } => s.pointer_axis::<LibinputInputBackend>(event),
-        InputEvent::PointerButton { event } => s.pointer_button(event.button_code(), event.state(), Event::time(&event)),
-        _ => {}
-    })?;
+    let mut libinput =
+        Libinput::new_with_udev::<LibinputSessionInterface<LibSeatSession>>(session.into());
+    libinput
+        .udev_assign_seat(&seat)
+        .map_err(|()| "cannot open input devices")?;
+    handle.insert_source(
+        LibinputInputBackend::new(libinput.clone()),
+        |event, _, s| match event {
+            InputEvent::Keyboard { event } => {
+                s.key(event.key_code(), event.state(), Event::time(&event))
+            }
+            InputEvent::PointerMotion { event } => {
+                let to = s.pos + event.delta();
+                s.pointer_motion(to, Event::time(&event));
+            }
+            InputEvent::PointerAxis { event } => s.pointer_axis::<LibinputInputBackend>(event),
+            InputEvent::PointerButton { event } => {
+                s.pointer_button(event.button_code(), event.state(), Event::time(&event))
+            }
+            _ => {}
+        },
+    )?;
 
     handle.insert_source(notifier, move |event, &mut (), s| {
         let Some(d) = &mut s.drm else { return };
@@ -182,14 +232,18 @@ fn render(s: &mut Demo) {
     let Some(mut d) = s.drm.take() else { return };
     if d.active && !d.flipping {
         let elements = s.elements(&mut d.renderer);
-        match d.screen.render_frame(&mut d.renderer, &elements, col(BACKGROUND), FrameFlags::empty()) {
+        match d.screen.render_frame(
+            &mut d.renderer,
+            &elements,
+            col(BACKGROUND),
+            FrameFlags::empty(),
+        ) {
             Ok(frame) if !frame.is_empty => {
-                if frame.needs_sync() {
-                    if let PrimaryPlaneElement::Swapchain(element) = &frame.primary_element {
-                        if let Err(err) = element.sync.wait() {
-                            eprintln!("kit: waiting for the GPU: {err}");
-                        }
-                    }
+                if frame.needs_sync()
+                    && let PrimaryPlaneElement::Swapchain(element) = &frame.primary_element
+                    && let Err(err) = element.sync.wait()
+                {
+                    eprintln!("kit: waiting for the GPU: {err}");
                 }
                 drop(frame);
                 match d.screen.queue_frame(()) {

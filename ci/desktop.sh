@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.."
 
 if [ "$step" != test ]; then
 dnf install -y -q --setopt=install_weak_deps=False \
-  git cargo rust gcc pkgconf-pkg-config \
+  git cargo rust clippy rustfmt gcc pkgconf-pkg-config \
   libinput-devel libseat-devel mesa-libgbm-devel libdrm-devel systemd-devel libxkbcommon-devel \
   wayfire sway bubblewrap quickshell kitty libnotify grim ImageMagick dbus-daemon procps-ng uv python3 util-linux shadow-utils \
   mesa-dri-drivers mesa-libEGL mesa-libGL libglvnd-egl libwayland-client libwayland-egl \
@@ -24,6 +24,11 @@ fi
 
 cargo build --locked -q
 cargo build --locked -q --manifest-path compositor/Cargo.toml
+# Linted here, where its system libraries are.
+cargo fmt --manifest-path compositor/Cargo.toml --check
+cargo clippy --manifest-path compositor/Cargo.toml --locked --all-targets -q -- -D warnings
+uvx -q ruff@0.16.8 format --check tests
+uvx -q ruff@0.16.8 check tests
 uv venv -q --allow-existing .venv
 uv pip sync -q --python .venv tests/e2e/requirements.txt
 # No graphics card here, so everything draws in software.

@@ -34,6 +34,8 @@ enum Command {
     Logout,
     /// Set the display scale, from 1 to 3, such as 1.5
     Scale { factor: String },
+    /// Change the volume and show it: up, down, mute or mic-mute
+    Volume { change: String },
     /// Open or close the action menu
     Menu,
     /// Switch to a workspace, 1 to 9
@@ -152,6 +154,7 @@ fn in_session(command: &Command) -> Option<Result<()>> {
         Command::Logout => run::request(&["logout"]),
         Command::Scale { factor } => run::request(&["scale", factor]),
         Command::Menu => run::request(&["menu"]),
+        Command::Volume { change } => run::request(&["volume", change]),
         Command::Watch => run::watch(),
         Command::Workspace { number: n } => number("workspace", u32::from(*n)),
         Command::Move { number: n } => number("move", u32::from(*n)),
@@ -186,6 +189,7 @@ fn main() -> Result<()> {
         // Handled above, without the store lock.
         Command::Run
         | Command::Open { .. }
+        | Command::Volume { .. }
         | Command::Options { .. }
         | Command::Lock
         | Command::Logout

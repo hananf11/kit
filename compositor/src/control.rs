@@ -1,7 +1,7 @@
 //! Workspaces, and the socket the shell and `kit` talk to.
 //!
 //! One request per connection, ending in a newline; words are separated by NUL:
-//! `lock`, `logout`, `menu`, `watch`, `scale FACTOR`, `workspace N`, `move N`, `focus ID`, `present APP`, `close ID`, `spawn PROGRAM ARGS..`.
+//! `lock`, `logout`, `menu`, `volume up|down|mute|mic-mute`, `watch`, `scale FACTOR`, `workspace N`, `move N`, `focus ID`, `present APP`, `close ID`, `spawn PROGRAM ARGS..`.
 //! `watch` keeps the connection open and sends a line of JSON whenever something changes.
 
 use std::{
@@ -59,7 +59,11 @@ impl Demo {
 
     /// Brings the lowest window of this workspace to the front.
     pub(crate) fn cycle(&mut self) {
-        if let Some(i) = self.windows.iter().position(|w| w.workspace == self.workspace) {
+        if let Some(i) = self
+            .windows
+            .iter()
+            .position(|w| w.workspace == self.workspace)
+        {
             let id = self.windows[i].id;
             self.focus_window(id);
         }
@@ -84,7 +88,12 @@ impl Demo {
             })
             .collect();
         // The dock lists windows in the order they were opened, not stacking order.
-        format!(r#"{{"workspace":{},"scale":{},"windows":[{}]}}"#, self.workspace + 1, self.scale(), windows.join(","))
+        format!(
+            r#"{{"workspace":{},"scale":{},"windows":[{}]}}"#,
+            self.workspace + 1,
+            self.scale(),
+            windows.join(",")
+        )
     }
 
     fn send(&mut self, line: &str) {
@@ -104,6 +113,14 @@ impl Demo {
         self.send(r#"{"event":"menu"}"#);
     }
 
+    pub(crate) fn volume(&mut self, change: &str) {
+        eprintln!("kit-compositor: volume {change}");
+        self.send(&format!(
+            r#"{{"event":"volume","change":{}}}"#,
+            quote(change)
+        ));
+    }
+
     pub(crate) fn command(&mut self, stream: UnixStream) {
         let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
         let mut line = String::new();
@@ -117,7 +134,9 @@ impl Demo {
         match (words[0], number) {
             ("watch", _) => {
                 // A watcher that stops reading is dropped rather than allowed to block the screen.
-                if stream.set_nonblocking(true).is_ok() && writeln!(stream, "{}", self.state()).is_ok() {
+                if stream.set_nonblocking(true).is_ok()
+                    && writeln!(stream, "{}", self.state()).is_ok()
+                {
                     self.watchers.push(stream);
                 }
                 return;
@@ -128,7 +147,14 @@ impl Demo {
                     self.start_locker();
                 }
             }
-            // Nothing but locking works while locked.
+            ("volume", _) => {
+                let change = words.get(1).copied().unwrap_or_default();
+                if !["up", "down", "mute", "mic-mute"].contains(&change) {
+                    return;
+                }
+                self.volume(change);
+            }
+            // Nothing but locking and volume works while locked.
             _ if self.locked => return,
             ("menu", _) => self.toggle_menu(),
             ("scale", _) => {
@@ -145,7 +171,9 @@ impl Demo {
             ("present", _) => {
                 let wanted = format!("Kit {}", words.get(1).copied().unwrap_or_default());
                 let found = self.windows.iter().find(|w| {
-                    w.window.toplevel().is_some_and(|t| Demo::title_of(t).0.eq_ignore_ascii_case(&wanted))
+                    w.window
+                        .toplevel()
+                        .is_some_and(|t| Demo::title_of(t).0.eq_ignore_ascii_case(&wanted))
                 });
                 if let Some(id) = found.map(|w| w.id) {
                     self.focus_window(id);
@@ -153,12 +181,21 @@ impl Demo {
                 }
             }
             ("close", Some(id)) => {
-                if let Some(t) = self.windows.iter().find(|w| w.id == id as u32).and_then(|w| w.window.toplevel()) {
+                if let Some(t) = self
+                    .windows
+                    .iter()
+                    .find(|w| w.id == id as u32)
+                    .and_then(|w| w.window.toplevel())
+                {
                     t.send_close();
                 }
             }
             ("spawn", _) if words.len() > 1 => {
-                if let Err(err) = Command::new(words[1]).args(&words[2..]).env_remove("DISPLAY").spawn() {
+                if let Err(err) = Command::new(words[1])
+                    .args(&words[2..])
+                    .env_remove("DISPLAY")
+                    .spawn()
+                {
                     eprintln!("kit-compositor: failed to start {}: {err}", words[1]);
                     return;
                 }

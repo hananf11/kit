@@ -15,7 +15,12 @@ pub struct Palette {
 impl Default for Palette {
     // Dusk, until a theme has been read.
     fn default() -> Self {
-        Self { surface: 0x35303f, muted: 0xb8aec2, accent: 0xf6b76b, danger: 0xe57373 }
+        Self {
+            surface: 0x35303f,
+            muted: 0xb8aec2,
+            accent: 0xf6b76b,
+            danger: 0xe57373,
+        }
     }
 }
 
@@ -44,10 +49,15 @@ impl Demo {
             return;
         }
         self.theme_read = changed;
-        let Ok(text) = std::fs::read_to_string(&path) else { return };
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return;
+        };
         let animate = !text.contains("\"animations\":false");
         if animate != self.animate {
-            eprintln!("kit-compositor: animations {}", if animate { "on" } else { "off" });
+            eprintln!(
+                "kit-compositor: animations {}",
+                if animate { "on" } else { "off" }
+            );
             self.animate = animate;
         }
         let old = self.palette;
