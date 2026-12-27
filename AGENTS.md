@@ -66,6 +66,11 @@ git config core.hooksPath .githooks
 
 Never bypass them with `--no-verify`. CI (`.github/workflows/ci.yml`) also runs cargo-deny, zizmor, actionlint, shellcheck and, on pull requests, cargo-mutants.
 
+## Working
+
+- Work in this checkout, on `main`. No worktrees or side copies: the user runs what is here.
+- Land small changes as soon as they pass `scripts/test --changed`, one at a time; CI runs everything.
+
 ## Do not
 
 - Weaken a lint, test, threshold or workflow to get a change through. Stop and say why it blocks you.

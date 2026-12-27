@@ -123,6 +123,19 @@ pub const BUILTINS: &[(&str, &[File])] = &[
             ("part.toml", include_bytes!("../parts/settings/part.toml")),
             ("main.qml", include_bytes!("../parts/settings/main.qml")),
             ("qmldir", include_bytes!("../parts/settings/qmldir")),
+            ("Label.qml", include_bytes!("../parts/settings/Label.qml")),
+            (
+                "DisplayPage.qml",
+                include_bytes!("../parts/settings/DisplayPage.qml"),
+            ),
+            (
+                "SoundPage.qml",
+                include_bytes!("../parts/settings/SoundPage.qml"),
+            ),
+            (
+                "NetworkPage.qml",
+                include_bytes!("../parts/settings/NetworkPage.qml"),
+            ),
             (
                 "Pictures.qml",
                 include_bytes!("../parts/settings/Pictures.qml"),

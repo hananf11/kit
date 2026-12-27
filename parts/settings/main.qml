@@ -107,12 +107,6 @@ FloatingWindow {
         }
     }
 
-    component Label: Text {
-        color: Theme.text
-        font.family: Theme.font
-        font.pixelSize: Theme.fontSize
-    }
-
     component Pick: Choice {
         busy: root.busy
     }
@@ -198,90 +192,25 @@ FloatingWindow {
             }
 
             Loader {
+                id: displayPage
                 width: parent.width
                 active: root.page === "Display"
                 visible: active
-                sourceComponent: Column {
-                    spacing: Theme.space
-                    Label {
-                        text: "Scale"
-                    }
-                    Flow {
-                        width: parent.width
-                        spacing: Theme.space
-                        Repeater {
-                            model: [1, 1.25, 1.5, 1.67, 1.75, 2, 2.5, 3]
-                            Pick {
-                                required property real modelData
-                                text: Math.round(modelData * 100) + "%"
-                                selected: Math.abs(root.scale - modelData) < 0.01
-                                onPicked: root.run(["scale", String(modelData)], "scale")
-                            }
-                        }
-                    }
-                    Brightness {
-                        id: brightness
-                        width: parent.width
-                    }
-                    Label {
-                        visible: !brightness.available
-                        text: "This screen\u2019s brightness cannot be changed from here."
-                        color: Theme.muted
-                    }
-                }
+                Component.onCompleted: setSource("DisplayPage.qml", { app: root })
             }
             Loader {
+                id: soundPage
                 width: parent.width
                 active: root.page === "Sound"
                 visible: active
-                sourceComponent: Column {
-                    spacing: Theme.space
-                    Label {
-                        visible: speakers.available
-                        text: "Output"
-                        font.weight: Font.Bold
-                    }
-                    Sound {
-                        id: speakers
-                        width: parent.width
-                        devices: true
-                    }
-                    Label {
-                        visible: microphone.available
-                        topPadding: 2 * Theme.space
-                        text: "Microphone"
-                        font.weight: Font.Bold
-                    }
-                    Sound {
-                        id: microphone
-                        width: parent.width
-                        input: true
-                        devices: true
-                    }
-                    Label {
-                        visible: !speakers.available
-                        text: "No sound system is answering."
-                        color: Theme.muted
-                    }
-                }
+                Component.onCompleted: setSource("SoundPage.qml", { app: root })
             }
             Loader {
+                id: networkPage
                 width: parent.width
                 active: root.page === "Network"
                 visible: active
-                sourceComponent: Column {
-                    spacing: Theme.space
-                    Pick {
-                        visible: wifi.available
-                        text: wifi.enabled_ ? "Turn Wi-Fi off" : "Turn Wi-Fi on"
-                        onPicked: wifi.power(!wifi.enabled_)
-                    }
-                    Network {
-                        id: wifi
-                        width: parent.width
-                        list: true
-                    }
-                }
+                Component.onCompleted: setSource("NetworkPage.qml", { app: root })
             }
 
             Column {
