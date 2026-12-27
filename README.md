@@ -58,7 +58,9 @@ Settings has a page for each, or use `kit input layout gb`, `kit input repeat-de
 
 ## Power
 
-Settings → Power sets when the screen locks (or `kit input lock-after 300`, 0 for never) and the power mode, using auto-cpufreq where it is running (changing it needs an administrator password) and power profiles otherwise. Turning the screen off and what closing the lid does are not handled yet.
+Settings → Power sets when the screen locks (1, 5 or 15 minutes, or never) and the power mode. The lock time is also `kit input lock-after 300` (0 for never). It starts at five minutes unless `KIT_IDLE_LOCK_SECS` says otherwise, and a saved choice takes precedence over that variable.
+
+Power mode uses auto-cpufreq where it is running and power profiles otherwise. Changing auto-cpufreq's mode asks for an administrator password through `pkexec`; Kit cannot show that prompt yet, so a refused or failed change says only that the mode was not changed. Turning the screen off and what closing the lid does are not handled yet.
 
 ## Drives
 
@@ -139,9 +141,9 @@ A scan with no findings is not proof that code is harmless.
 - The agent has no shell and can write only the draft, but it has network access, inherits your environment variables, and can read Pi's config (including credentials) and files outside your home directory. Read the diff before applying.
 - One update per part and per release. Updates that depend on each other, and parts added by a newer release, are not handled yet.
 - No maximise or fullscreen, and no notification history.
-- No tap-to-click.
-- Brightness, sound and Wi-Fi need `brightnessctl`, `pactl` and `nmcli`; there are no Bluetooth or power controls.
-- On a real screen: one screen only, no sign-in entry, and no lock on suspend or lid close.
+- Brightness, sound and Wi-Fi need `brightnessctl`, `pactl` and `nmcli`; there are no Bluetooth controls.
+- Power mode needs auto-cpufreq or power profiles; the screen does not turn off by itself, and there is no lock on suspend or lid close.
+- On a real screen: one screen only, and no sign-in entry.
 - Kit's compositor has no `kit safe` shortcut yet, and X11 apps do not run.
 
 ## Develop

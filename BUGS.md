@@ -280,3 +280,83 @@ code; none were checked live.
   the new text: the "Today" muted-action issue (U3) and the faint weekend and neighbour dates
   (U1, U2) still conflict with "Information that does nothing is muted"; the clock pill (U6) is
   not covered by the new rules. Still open.
+
+## New code review (uncommitted: `PowerPage.qml`, `devices.rs` lock-after, `README.md` Power section, e2e power tests)
+
+Read in code. Not run live unless stated.
+
+### N1. Power mode choice is not checked for a valid value before running a command as root
+- `PowerPage.qml` `set(value)` builds `pkexec auto-cpufreq --force=<value>` where `value` comes from
+  the fixed `modes` list, so the QML side is safe. But `--force=` is concatenated with a value that
+  `choose.command` runs under `pkexec`. The list is constant, so this is only a risk if `modes` is ever
+  made user-editable. Low severity.
+- **Confirmed in code**, low severity. Not a current exploit.
+
+### N2. The "not changed" message promises a password prompt Kit cannot show
+- `PowerPage.qml`: "The mode was not changed. It may need an administrator password, which Kit cannot
+  ask for yet." Any non-zero exit shows this, including `auto-cpufreq` errors that are not about the
+  password. The message names one cause, and gives no next step. DESIGN.md "Say what happened": a
+  failure names the thing and says what to try next.
+- **Confirmed in code.**
+
+### N3. A failed `pkexec` leaves the mode buttons selected from a stale read
+- `choose.onExited` sets `failed` and then runs `read`, which rereads the mode. Good. But while
+  `choose.running` is true, `Choice` is `busy` (opacity 0.6), and nothing shows progress or words.
+  DESIGN.md: "a click answers at once, with progress while it works". Only the opacity changes.
+- **Confirmed in code.** Needs a live look at the dimmed state.
+
+### N4. `read` runs `auto-cpufreq --get-state` in the same shell as `systemctl is-active`, so a machine with auto-cpufreq installed but not running reports `profiles` with a wrong mode
+- Command: `if command -v auto-cpufreq && systemctl is-active --quiet auto-cpufreq; then ... elif mode=$(powerprofilesctl get)`.
+- If `systemctl is-active` fails (service stopped), the `elif` branch runs `powerprofilesctl get`.
+  That is right. But if `powerprofilesctl` is absent and `auto-cpufreq` is installed and stopped, the
+  page shows "This system has no power modes" with no reason given. Empty state is written, but
+  the reason is missing.
+- **Confirmed in code** for the branch logic. Not run.
+
+### N5. `Choice` for the mode is disabled while `choose.running`, but `read` is not guarded, so two quick clicks run two commands
+- `Choice` is `busy: choose.running`, and `Choice.onPicked` checks `!choice.busy && !choice.selected`
+  (`Choice.qml` line 14), so a second click during a run is ignored. Good. But `set()` can still be
+  called by a fast double click before `busy` propagates. Not confirmed.
+- **Not confirmed.**
+
+### N6. `lock-after` value written with no upper check in QML; compositor also accepts 0 as "never" but the README says 0 for never
+- README: "`kit input lock-after 300`, 0 for never". `devices.rs` accepts 0 and maps it to `None`. Matches.
+- But `Options.qml` shows "Never" as `"0"` and the value `0` is stored as `Some(0)`, so the saved file
+  contains `lock-after 0`. Consistent.
+- **Not a bug.** Recorded as checked.
+
+### N7. Shortening the lock time does not lock immediately, but lengthening it after a long idle period locks at once
+- `apply_input` resets `last_input = now` on every change, so shortening the limit does not lock at once
+  (intended, per the comment). But if the user picks a longer limit the `last_input` reset also restarts the
+  count, so it does not lock at once either. Both cases are fine.
+- **Not a bug.**
+
+### N8. Lock-after uses the compositor's idle clock, but `KIT_IDLE_LOCK_SECS` in the environment overrides the saved setting on start
+- `compositor/src/main.rs:260` reads `KIT_IDLE_LOCK_SECS` to set `idle_limit`. `restore_input` then applies the
+  saved `lock-after`, which overwrites it. So the environment variable only sets the value until the saved
+  file is read. The `try` script documents `KIT_IDLE_LOCK_SECS=0` as a way to turn the lock off, and that
+  only works when no saved `lock-after` exists.
+- Real effect: a developer who runs `KIT_IDLE_LOCK_SECS=0 scripts/try` after choosing a lock time in the
+  trial gets the saved lock time back, not "never".
+- **Confirmed in code** from the restore order. Not run.
+
+### N9. The Power section in the README says the feature is partial, but the Settings page shows no hint
+- README: "Turning the screen off and what closing the lid are not handled yet." DESIGN.md "Empty and absent
+  states are written": the page should say what is not available, not only the README.
+- **Confirmed in code** that the page has no such line. Minor.
+
+### N10. Power e2e fake `pkexec` runs the real command after the `denied` check, and the refused scenario checks that `cpufreq-mode` file does not exist, but `auto-cpufreq --force=powersave` is only blocked when pkexec exits early
+- `tests/e2e/fakes/pkexec`: if `.denied` exists it exits 126 before `exec "$@"`. The "refused" scenario asserts
+  `not Path(cpufreq-mode).exists()`. That holds only because the page was never run before the test. A
+  previous run's `.cpufreq-mode` file in the same fakes folder would make the assertion fail or pass for the wrong reason.
+  `auto-cpufreq` fake writes that file only on `--force=`.
+- **Confirmed in code** that the fake state is not reset between scenarios. Not run.
+
+
+### N12. Uncommitted `compositor/src/devices.rs` and `control.rs`: `Input::json` now always reports `lock-after`, so the shell gets `0` when the lock is unset, which the page treats as "Never"
+- `json(idle)` writes `idle.map_or(0, ...)`. When the session has no idle limit (`None`) it reports 0,
+  shown as "Never". But when the limit is unset because the saved file has no `lock-after`, the session's
+  own default (`KIT_IDLE_LOCK_SECS`, default 300?) is hidden behind "Never". `devices.rs` says "unset keeps
+  the session's own", and the page would show "Never" for a session whose real limit is 300.
+- Default value not checked (`compositor/src/main.rs:260` was not read in full).
+- **Partly confirmed in code.** Needs the default and a live check.
