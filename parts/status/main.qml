@@ -129,6 +129,16 @@ Row {
                     font.pixelSize: Theme.smallFontSize
                 }
             }
+            Repeater {
+                model: extra.count
+                Icon {
+                    required property int index
+                    readonly property var control: extra.itemAt(index)?.item ?? null
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: control?.indicator ?? ""
+                    visible: name !== ""
+                }
+            }
             Icon {
                 anchors.verticalCenter: parent.verticalCenter
                 name: "power"
@@ -239,6 +249,15 @@ Row {
                         label: network.connected !== "" ? network.connected : "Not connected"
                         value: "Networks"
                         onPicked: root.settings_("Network")
+                    }
+                    Repeater {
+                        id: extra
+                        model: Controls.list
+                        Loader {
+                            required property url modelData
+                            width: list.width
+                            source: modelData
+                        }
                     }
                     Entry {
                         visible: root.hasBattery

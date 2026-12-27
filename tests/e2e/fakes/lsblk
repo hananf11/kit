@@ -1,0 +1,15 @@
+#!/bin/sh
+# Drives only once a test plugs them in.
+state=$KIT_FAKES_LOG
+if [ ! -f "$state.drives" ]; then echo '{"blockdevices":[]}'; exit 0; fi
+stick='"/run/media/a"'
+if [ -f "$state.unmounted" ]; then stick=null; fi
+cat <<END
+{"blockdevices":[
+ {"name":"nvme0n1","path":"/dev/nvme0n1","type":"disk","tran":"nvme","hotplug":true,"rm":false,"size":"1T","label":null,"model":"System disk","mountpoints":[null],
+  "children":[{"name":"nvme0n1p1","path":"/dev/nvme0n1p1","type":"part","size":"1T","label":"system","mountpoints":["/"]}]},
+ {"name":"sda","path":"/dev/sda","type":"disk","tran":"usb","hotplug":true,"rm":true,"size":"32G","label":null,"model":"Stick","mountpoints":[null],
+  "children":[{"name":"sda1","path":"/dev/sda1","type":"part","size":"16G","label":"Photos","mountpoints":[$stick]},
+              {"name":"sda2","path":"/dev/sda2","type":"part","size":"16G","label":"Music","mountpoints":[$stick]}]}
+]}
+END

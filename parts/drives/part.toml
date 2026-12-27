@@ -1,0 +1,4 @@
+version = "0.1.0"
+purpose = "Eject USB sticks, SD cards, external drives and discs from the status menu."
+provides = "control"
+access = []

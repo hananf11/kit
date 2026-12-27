@@ -51,6 +51,10 @@ kit take <id>        # three-way merge into a draft; or: kit skip <id>
 kit agent calendar "show week numbers"   # Pi edits the draft
 ```
 
+## Drives
+
+Plugged-in USB sticks, SD cards, external drives and discs appear in the status menu with an eject button. Kit never forces one: if files are open it says so. Phones, cameras and network shares are not handled.
+
 ## Settings
 
 `kit open settings` opens a window for themes and every setting (Alt+S). It runs the commands below, so each change is tested before it applies.

@@ -86,6 +86,14 @@ pub const BUILTINS: &[(&str, &[File])] = &[
         ],
     ),
     (
+        "drives",
+        &[
+            ("part.toml", include_bytes!("../parts/drives/part.toml")),
+            ("main.qml", include_bytes!("../parts/drives/main.qml")),
+            ("CHANGES.md", include_bytes!("../parts/drives/CHANGES.md")),
+        ],
+    ),
+    (
         "bar",
         &[
             ("part.toml", include_bytes!("../parts/bar/part.toml")),
@@ -269,6 +277,7 @@ pub fn assemble(parts: &Path, values: &Values, theme: &Choice, out: &Path) -> Re
     let mut picture = None;
     let mut bar = None;
     let mut widgets = Vec::new();
+    let mut controls = Vec::new();
     let mut background = String::new();
     let mut panels = String::new();
     let mut names: Vec<_> = fs::read_dir(parts)?
@@ -300,6 +309,8 @@ pub fn assemble(parts: &Path, values: &Values, theme: &Choice, out: &Path) -> Re
             "theme" => {}
             // Files other parts import; nothing to load.
             "library" => {}
+            // A quick control: the status menu shows every one installed.
+            "control" => controls.push(format!("Qt.resolvedUrl(\"../{name}/main.qml\")")),
             // A window of its own, opened with `kit open`; the shell does not load it.
             "app" => {
                 let load = loader(&name, live).replace(
@@ -341,8 +352,15 @@ pub fn assemble(parts: &Path, values: &Values, theme: &Choice, out: &Path) -> Re
     fs::write(theme_dir.join("Theme.qml"), fixed.qml())?;
     fs::write(theme_dir.join("Live.qml"), LIVE)?;
     fs::write(
+        theme_dir.join("Controls.qml"),
+        format!(
+            "pragma Singleton\nimport QtQuick\n\nQtObject {{\n    readonly property var list: [{}]\n}}\n",
+            controls.join(", ")
+        ),
+    )?;
+    fs::write(
         theme_dir.join("qmldir"),
-        "singleton Theme 1.0 Theme.qml\nsingleton Live 1.0 Live.qml\n",
+        "singleton Theme 1.0 Theme.qml\nsingleton Live 1.0 Live.qml\nsingleton Controls 1.0 Controls.qml\n",
     )?;
     live(parts, values, theme, out)?;
     let (bar, settings) = bar.context("no part provides \"bar\"")?;
