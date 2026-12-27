@@ -360,3 +360,32 @@ Read in code. Not run live unless stated.
   the session's own", and the page would show "Never" for a session whose real limit is 300.
 - Default value not checked (`compositor/src/main.rs:260` was not read in full).
 - **Partly confirmed in code.** Needs the default and a live check.
+
+## B1. A failed connect or disconnect is not reported; the row keeps the old state until the next poll
+
+- `parts/controls/Network.qml` `toggleDevice` runs `bluetoothctl connect|disconnect` with
+  `execDetached`, so the menu never learns the result. A device that is off or out of range leaves
+  the row saying "Connect" with nothing shown.
+- **Confirmed in code** (`Network.qml`, `toggleDevice`). Not run. DESIGN.md "say what happened"
+  applies.
+
+## B2. The Bluetooth switch shows the new state before the adapter has changed
+
+- `bluetoothPower` sets `bluetoothOn` before running `bluetoothctl power`, and nothing checks the
+  result. If the command fails, the switch stays on while the adapter is off until the next
+  3-second poll corrects it.
+- **Confirmed in code.** Not run.
+
+## B3. Bluetooth is polled every 3 seconds even on a machine with no adapter
+
+- Three `bluetoothctl` processes start every 3 seconds, forever, whether or not an adapter exists.
+  On a machine where `bluetoothd` hangs, they can pile up.
+- **Confirmed in code** (`Network.qml`, the timer). **Not measured:** the cost, and whether
+  processes actually pile up.
+
+## P1. Typed Wi-Fi password: possible loss of keys when the field is shown (candidate, not reproduced)
+
+- `parts/controls/NetworkEntry.qml` takes focus in `onVisibleChanged`. Keys typed while the list
+  re-lays out may go to a different item. This could explain the skipped or repeated characters
+  you reported, but nothing has reproduced it.
+- **Not run.** Needs a timed key sequence in the e2e harness to test.
