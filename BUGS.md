@@ -360,12 +360,3 @@ Read in code. Not run live unless stated.
   the session's own", and the page would show "Never" for a session whose real limit is 300.
 - Default value not checked (`compositor/src/main.rs:260` was not read in full).
 - **Partly confirmed in code.** Needs the default and a live check.
-
-## S1. Muting the volume does not bring the level back on unmute (test fails before the Bluetooth work)
-
-- **Reproduced.** `test_muting_shows_the_volume_as_nothing` fails with "timed out waiting for the
-  level" when run alone. It also fails on `24314cf`, before the Bluetooth commits, so it is not
-  caused by them.
-- **Not checked:** whether the failure is in the sound part (`parts/controls/Sound.qml`), the
-  `pactl` fake (`tests/e2e/fakes/pactl`), or the slider's fill colour test. The next step is a
-  screenshot of the slider after unmuting.

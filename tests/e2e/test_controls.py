@@ -8,7 +8,7 @@ from pytest_bdd import given, parsers, scenarios, then, when
 scenarios("features/controls.feature")
 
 # Rows of the status menu on the 1280x800 test screen.
-SLIDERS = {"brightness": 63, "volume": 99}
+SLIDERS = {"brightness": 56, "volume": 92}
 SETTINGS, POWER, SLEEP = 271, 343, 379
 CHANGES = {
     "set brightness": "brightnessctl -q -c backlight set",
@@ -77,7 +77,7 @@ def joined(desktop):
 
 
 # The volume slider's track, and the colour of its filled part.
-TRACK, FILL = "170x8+1038+96", "#F6B76B"
+TRACK, FILL = "170x8+1038+88", "#F6B76B"
 
 
 @when("I click the speaker")
