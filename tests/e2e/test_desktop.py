@@ -105,8 +105,8 @@ def drag_up(desktop, window):
 @then("it stops below the bar")
 def below(desktop):
     wait("the drag to end", lambda: desktop.logged("grab end"))
-    # The bar is 36 logical pixels tall at any scale.
-    assert frames(desktop)[-1][1] == 36, frames(desktop)
+    # The bar is 30 logical pixels tall at any scale.
+    assert frames(desktop)[-1][1] == 30, frames(desktop)
 
 
 @then("the window eased in")

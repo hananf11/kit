@@ -84,7 +84,7 @@ def touchpad_page(desktop):
     wait("it to draw", desktop.settled)
     desktop.click(350, 378)
     wait("the keyboard page", desktop.settled)
-    desktop.click(350, 378 + 36)
+    desktop.click(350, 378 + 30)
     wait("the touchpad page", desktop.settled)
 
 

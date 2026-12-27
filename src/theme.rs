@@ -31,11 +31,11 @@ fn font_size() -> u8 {
 }
 
 fn radius() -> u8 {
-    12
+    8
 }
 
 fn bar_height() -> u8 {
-    36
+    30
 }
 
 fn danger_colour() -> String {

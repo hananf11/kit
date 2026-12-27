@@ -156,7 +156,7 @@ Scope {
                                     required property var modelData
                                     width: caption.implicitWidth + 3 * Theme.space
                                     height: caption.implicitHeight + Theme.space
-                                    radius: height / 2
+                                    radius: Theme.radius
                                     color: Theme.surface
                                     Text {
                                         id: caption

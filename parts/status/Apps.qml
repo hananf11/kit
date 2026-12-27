@@ -81,7 +81,7 @@ Flickable {
                     anchors.verticalCenter: parent.verticalCenter
                     width: root.pinSize
                     height: root.pinSize
-                    radius: height / 2
+                    radius: Theme.radius
                     color: press.containsMouse ? Theme.background : "transparent"
                     Image {
                         anchors.centerIn: parent

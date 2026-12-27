@@ -4,7 +4,7 @@ Feature: Where windows go
     Given a desktop with a window
 
   Scenario: a new window opens in the middle
-    Then the window is at 288,170 sized 704x496
+    Then the window is at 288,165 sized 704x500
 
   Scenario Outline: snapping by dragging to an edge
     When I drag the window to the <edge>
@@ -12,31 +12,31 @@ Feature: Where windows go
 
     Examples:
       | edge         | place                |
-      | left edge    | 0,36 sized 640x764   |
-      | right edge   | 640,36 sized 640x764 |
-      | top edge     | 0,36 sized 1280x764  |
+      | left edge    | 0,30 sized 640x770   |
+      | right edge   | 640,30 sized 640x770 |
+      | top edge     | 0,30 sized 1280x770  |
 
   Scenario: the preview shows before letting go
     When I hold the window against the left edge
     Then the left half is highlighted
     When I let go
-    Then the window is at 0,36 sized 640x764
+    Then the window is at 0,30 sized 640x770
 
   Scenario: dragging a snapped window away gives back its size
     When I drag the window to the left edge
     And I drag the window to the middle
-    Then the window is 704x496 again
+    Then the window is 704x500 again
 
   Scenario: maximise and restore
     When I click the maximise button
-    Then the window is at 0,36 sized 1280x764
+    Then the window is at 0,30 sized 1280x770
     When I click the maximise button
-    Then the window is at 288,170 sized 704x496
+    Then the window is at 288,165 sized 704x500
 
   Scenario: a window keeps its place on another workspace
     When I drag the window to the right edge
     And I move the window to workspace 3 and follow it
-    Then the window is at 640,36 sized 640x764
+    Then the window is at 640,30 sized 640x770
     And the screen shows the window
 
   Scenario: a window opened under a still pointer can be scrolled

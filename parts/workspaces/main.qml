@@ -9,10 +9,12 @@ Item {
     property var state: ({ workspace: 1, windows: [] })
     readonly property string kit: Quickshell.env("KIT_BIN") || "kit"
     // Every cell is the same width, so moving the indicator never moves the numbers.
-    readonly property int cellWidth: 34 + Theme.space
-    readonly property int gap: 2
+    readonly property int pillWidth: 28
+    readonly property int pillHeight: 20
+    readonly property int cellWidth: 28
+    readonly property int gap: 6
     implicitWidth: row.width
-    implicitHeight: 24
+    implicitHeight: pillHeight + 4
 
     Process {
         id: watch
@@ -48,9 +50,9 @@ Item {
         readonly property int index: Math.max(0, root.numbers.indexOf(root.state.workspace))
         x: index * (root.cellWidth + root.gap) + (root.cellWidth - width) / 2
         y: (root.height - height) / 2
-        width: 34
-        height: 22
-        radius: height / 2
+        width: root.pillWidth
+        height: root.pillHeight
+        radius: Theme.radius
         color: Theme.accent
         Behavior on x {
             Glide {}
@@ -68,14 +70,14 @@ Item {
                 readonly property bool current: root.state.workspace === modelData
                 readonly property bool used: root.state.windows.some(w => w.workspace === modelData)
                 width: root.cellWidth
-                height: 24
+                height: root.height
 
                 Rectangle {
                     id: mark
                     anchors.centerIn: parent
-                    width: cell.current ? 34 : 22
-                    height: 22
-                    radius: height / 2
+                    width: cell.current ? root.pillWidth : root.pillHeight
+                    height: root.pillHeight
+                    radius: Theme.radius
                     color: cell.current ? "transparent" : pointer.containsMouse ? Theme.surface : "transparent"
                     Behavior on color {
                         Tint {}

@@ -132,6 +132,6 @@ def drag_away(desktop, edge):
 def reachable(desktop):
     def inside():
         x, y, width, _ = frame(desktop)
-        return x >= 0 and x + width <= 1280 and 36 <= y <= 800 - 28
+        return x >= 0 and x + width <= 1280 and 30 <= y <= 800 - 28
 
     wait("the title bar to be on screen", inside, 10)

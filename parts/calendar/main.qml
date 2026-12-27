@@ -10,7 +10,7 @@ Rectangle {
     id: clock
     implicitWidth: label.implicitWidth + 3 * Theme.space
     implicitHeight: label.implicitHeight + Theme.space
-    radius: height / 2
+    radius: Theme.radius
     color: mouse.containsMouse || popup.visible ? Theme.surface : "transparent"
 
     // Filled by Kit from the settings in part.toml.
@@ -56,7 +56,7 @@ Rectangle {
         signal picked
         width: Math.max(height, caption.implicitWidth + 2 * Theme.space)
         height: 32
-        radius: height / 2
+        radius: Theme.radius
         color: available && hover.containsMouse ? Theme.surface : "transparent"
         Behavior on color {
             Tint {}
@@ -88,9 +88,10 @@ Rectangle {
 
     PopupWindow {
         id: popup
-        anchor.item: clock
+        // Flush with the bar and the screen's left edge, so it reads as part of the bar.
+        anchor.window: clock.QsWindow.window
         anchor.rect.x: 0
-        anchor.rect.y: clock.height + Theme.space
+        anchor.rect.y: Theme.barHeight
         implicitWidth: page.width + 4 * Theme.space
         implicitHeight: page.height + 4 * Theme.space
         color: "transparent"
@@ -98,8 +99,12 @@ Rectangle {
         Appear {
             shown: popup.visible
             anchors.fill: parent
+            // Cuts off the corners that touch the bar and the screen edge.
+            clip: true
             Rectangle {
                 anchors.fill: parent
+                anchors.topMargin: -Theme.radius
+                anchors.leftMargin: -Theme.radius
                 radius: Theme.radius
                 color: Theme.background
                 border.width: 1
@@ -112,6 +117,9 @@ Rectangle {
                 Column {
                     id: page
                     anchors.centerIn: parent
+                    // Undoes the card's overhang, so the content stays centred in the visible part.
+                    anchors.horizontalCenterOffset: Theme.radius / 2
+                    anchors.verticalCenterOffset: Theme.radius / 2
                     width: 7 * 36 + (clock.weekNumbers ? 28 : 0)
                     spacing: Theme.space
 

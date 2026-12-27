@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Screenshot the parts in this checkout in the invisible sandbox, never the real screen.
-# Usage: [KIT_THEME=name] scripts/shot [calendar]   (naming a popup opens it)
+# Usage: [KIT_THEME=name] scripts/shot [calendar]   (naming a popup opens it: calendar, status)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/dev-env
@@ -21,6 +21,9 @@ part=${1:-bar}
 if [ "${1:-}" = calendar ]; then
   sed -i 's/id: popup$/id: popup\n        Timer { running: true; interval: 500; onTriggered: popup.visible = true }/' \
     "$XDG_DATA_HOME/kit/drafts/calendar/main.qml"
+elif [ "${1:-}" = status ]; then
+  sed -i 's/id: popup$/id: popup\n        Timer { running: true; interval: 500; onTriggered: popup.visible = true }/' \
+    "$XDG_DATA_HOME/kit/drafts/status/main.qml"
 elif [ -n "${1:-}" ]; then
   echo "shot: no popup known for $1" >&2
   exit 2

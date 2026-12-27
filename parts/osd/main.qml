@@ -163,7 +163,7 @@ Scope {
             anchors.fill: parent
             Rectangle {
                 anchors.fill: parent
-                radius: height / 2
+                radius: Theme.radius
                 color: Qt.alpha(Theme.background, root.popupOpacity)
                 Image {
                     id: mark

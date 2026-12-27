@@ -119,7 +119,7 @@ Row {
         id: button
         width: readings.width + 2 * Theme.space
         height: 24
-        radius: height / 2
+        radius: Theme.radius
         color: pointer.containsMouse || popup.visible ? Theme.surface : "transparent"
 
         Row {
@@ -258,9 +258,11 @@ Row {
 
     PopupWindow {
         id: popup
-        anchor.item: button
-        anchor.rect.x: button.width - width
-        anchor.rect.y: button.height + Theme.space
+        // Flush with the bar and the screen's right edge, so it reads as part of the bar.
+        anchor.window: button.QsWindow.window
+        // The window is not known until the button is placed, so start from zero.
+        anchor.rect.x: (button.QsWindow.window?.width ?? 0) - width
+        anchor.rect.y: Theme.barHeight
         implicitWidth: 280
         implicitHeight: list.height + 2 * Theme.space
         color: "transparent"
@@ -268,8 +270,12 @@ Row {
         Appear {
             shown: popup.visible
             anchors.fill: parent
+            // Cuts off the corners that touch the bar and the screen edge.
+            clip: true
             Rectangle {
                 anchors.fill: parent
+                anchors.topMargin: -Theme.radius
+                anchors.rightMargin: -Theme.radius
                 radius: Theme.radius
                 color: Theme.background
                 border.width: 1
@@ -278,8 +284,8 @@ Row {
                 Column {
                     id: list
                     x: Theme.space
-                    y: Theme.space
-                    width: parent.width - 2 * Theme.space
+                    y: Theme.space + Theme.radius
+                    width: parent.width - 2 * Theme.space - Theme.radius
 
                     // The way back from a page: the arrow points where it goes.
                     Entry {

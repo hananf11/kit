@@ -8,14 +8,15 @@ Warm, friendly and calm. The shell should be quieter than the apps on screen.
 - **Spacing:** multiples of 4; `space` by default.
 - **Qt controls:** always provide your own delegate. Their default colours assume a light background.
 - **Size:** popups fit their content, with no empty areas.
-- **Friendly:** rounded corners (`radius`), and anything clickable shows hover feedback and a pointing cursor.
+- **Friendly:** softly rounded corners (`radius`, 8 by default; never full pills), and anything clickable shows hover feedback and a pointing cursor.
 - **Restraint:** no gradients, shadows or decoration without a purpose.
 
 ## Decided
 
 - **Font:** Atkinson Hyperlegible Next everywhere, shipped in `parts/font`. Every text sets `font.family: Theme.font`.
 - **Icons:** Phosphor, fill weight (bold where only a line reads well), from `parts/icons`, tinted by the theme.
-- **Bar:** clock left, workspaces centre, status right, with percentages beside sound and battery.
+- **Bar:** 30 tall. Clock left, workspaces centre, status right, with percentages beside sound and battery. Popups open flush against the bar and the screen edge they belong to, with no gap, and are rounded only on the corners that face the desktop.
+- **Workspaces:** plain numbers; the current one sits on a filled accent shape.
 - **Settings:** a sidebar with one page per area. On/off is a switch. "Reset" appears only after a change.
 - **The look says what a click does:** a caret right opens a window or turns the menu to a page (the page has a caret left to go back), a caret down or up opens and closes a section, no caret acts at once. Information that does nothing is muted, with no hover and no pointing hand. The same look never means two things.
 - **Choosing one of several** (an audio device) is a dropdown: the current one with a caret, the choices on click, the one in use ticked.

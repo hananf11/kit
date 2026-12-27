@@ -47,6 +47,14 @@ Scope {
             // The compositor's blur rule matches this name.
             WlrLayershell.namespace: "kit-bar"
 
+            // The popups that open from the bar have this same edge, so bar and popup read as one.
+            Rectangle {
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: 1
+                color: Theme.surface
+            }
+
             component Slot: Row {
                 id: side
                 property string name

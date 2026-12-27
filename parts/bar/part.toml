@@ -1,4 +1,4 @@
-version = "0.2.0"
+version = "0.3.0"
 purpose = "Top bar on every screen that hosts bar widgets."
 provides = "bar"
 access = []
@@ -11,7 +11,7 @@ default = false
 [settings.opacity]
 type = "int"
 label = "Bar opacity (%)"
-help = "Below 100 the wallpaper shows through. Blur depends on the compositor."
-default = 75
+help = "Below 100 the wallpaper shows through, and the bar no longer matches the menus that open from it. Blur depends on the compositor."
+default = 100
 min = 60
 max = 100
