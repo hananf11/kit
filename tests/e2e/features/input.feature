@@ -20,3 +20,8 @@ Feature: Keyboard and touchpad settings
     Given a desktop with settings open on the keyboard page
     When I click the French layout
     Then the compositor uses the French layout
+
+  Scenario: the touchpad switch shows the state it saved
+    Given a desktop with settings open on the touchpad page
+    When I click the tap to click switch
+    Then the tap to click switch is off
