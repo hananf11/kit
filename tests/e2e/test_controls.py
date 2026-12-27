@@ -245,7 +245,7 @@ NETWORKS_ROW, CURRENT, DISCONNECT, FORGET, WIFI_SWITCH = (
     (1060, 133),
     (1060, 169),
     (1060, 205),
-    (1226, 137),
+    (1238, 91),
 )
 
 
