@@ -19,6 +19,9 @@ def pytest_runtest_makereport(item, call):
 def desktop(request):
     # Only the idle scenario may lock by itself; anywhere else it would be interference.
     desktop = Desktop(IDLE_SECONDS if "idle" in request.node.name else 0)
+    # A scenario that samples the middle of an animation asks for it to be slowed.
+    if "glides" in request.node.name:
+        desktop.motion_slow = "12"
     request.node.desktop = desktop
     try:
         try:

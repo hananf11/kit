@@ -40,3 +40,8 @@ Feature: Working on the desktop
     Given a desktop with a window open at 100 percent
     When I drag the window a little to the right
     Then nothing was animated
+
+  Scenario: the workspace indicator glides between numbers instead of jumping
+    Given a desktop with the animations slowed down
+    When I switch to workspace 2
+    Then the indicator passes between workspace 1 and workspace 2

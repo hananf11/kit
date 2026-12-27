@@ -1,3 +1,5 @@
+import subprocess
+
 from desktop import wait
 from pytest_bdd import given, parsers, scenarios, then, when
 
@@ -134,3 +136,51 @@ def drag_right(desktop, window):
     x, y = window["title"]
     desktop.drag((x, y), (x + 80, y + 40))
     wait("the drag to end", lambda: desktop.logged("grab end"))
+
+
+WORKSPACE_ROW = "300x30+500+0"
+
+
+def pill_left(path):
+    # Where the indicator starts in the workspace row: the first column that is mostly accent
+    # colour. The harness already reads pixels with ImageMagick, so this does too.
+    out = subprocess.run(
+        ["magick", str(path), "-crop", WORKSPACE_ROW, "+repage", "txt:-"],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    columns = {}
+    for line in out.splitlines()[1:]:
+        # Each line is "x,y: (r,g,b) #RRGGBB ...".
+        position, _, rest = line.partition(": ")
+        if "srgb(" not in rest:
+            continue
+        x = int(position.split(",")[0])
+        # The sRGB triple is 8-bit; the hex that follows it is 16-bit per channel.
+        r, g, b = (int(v) for v in rest.split("srgb(", 1)[1].split(")", 1)[0].split(","))
+        if r > 220 and 160 < g < 200 and b < 130:
+            columns[x] = columns.get(x, 0) + 1
+    xs = sorted(x for x, n in columns.items() if n >= 10)
+    return 500 + xs[0] if xs else None
+
+
+@given("a desktop with the animations slowed down", target_fixture="slowed")
+def slowed(desktop):
+    return desktop.screenshot()
+
+
+@when("I switch to workspace 2", target_fixture="frames")
+def switch_two(desktop, slowed):
+    time_frames = []
+    desktop.kit_session("workspace", "2")
+    for i in range(10):
+        time_frames.append(str(desktop.screenshot(f"target/test/glide-{i}.png")))
+    return time_frames
+
+
+@then("the indicator passes between workspace 1 and workspace 2")
+def passes_between(frames):
+    lefts = [pill_left(p) for p in frames]
+    lefts = [x for x in lefts if x is not None]
+    first, last = lefts[0], lefts[-1]
+    assert last > first, f"indicator did not move: {lefts}"
+    assert any(first < x < last for x in lefts), f"indicator jumped without passing between: {lefts}"

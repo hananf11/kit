@@ -4,11 +4,16 @@ import QtQuick
 import "../theme"
 import "../motion"
 
-Row {
+Item {
     id: root
-    spacing: 2
     property var state: ({ workspace: 1, windows: [] })
     readonly property string kit: Quickshell.env("KIT_BIN") || "kit"
+    // Every cell is the same width, so moving the indicator never moves the numbers.
+    readonly property int cellWidth: 34 + Theme.space
+    readonly property int gap: 2
+    implicitWidth: row.width
+    implicitHeight: 24
+
     Process {
         id: watch
         command: [root.kit, "watch"]
@@ -36,28 +41,45 @@ Row {
         onWheel: event => root.go(root.state.workspace + (event.angleDelta.y > 0 ? -1 : 1))
     }
 
-    Repeater {
-        model: root.numbers
-        Item {
-            id: cell
-            required property int modelData
-            readonly property bool current: root.state.workspace === modelData
-            readonly property bool used: root.state.windows.some(w => w.workspace === modelData)
-            width: mark.width + Theme.space
-            height: 24
+    // One pill for the current workspace, under the numbers. It glides from cell to cell and
+    // keeps its size, so it is never drawn twice.
+    Rectangle {
+        id: indicator
+        readonly property int index: Math.max(0, root.numbers.indexOf(root.state.workspace))
+        x: index * (root.cellWidth + root.gap) + (root.cellWidth - width) / 2
+        y: (root.height - height) / 2
+        width: 34
+        height: 22
+        radius: height / 2
+        color: Theme.accent
+        Behavior on x {
+            Glide {}
+        }
+    }
 
-            Rectangle {
-                id: mark
-                anchors.centerIn: parent
-                width: cell.current ? 34 : 22
-                height: 22
-                radius: height / 2
-                color: cell.current ? Theme.accent : pointer.containsMouse ? Theme.surface : "transparent"
-                Behavior on width {
-                    Glide {}
-                }
-                Behavior on color {
-                    Tint {}
+    Row {
+        id: row
+        spacing: root.gap
+        Repeater {
+            model: root.numbers
+            Item {
+                id: cell
+                required property int modelData
+                readonly property bool current: root.state.workspace === modelData
+                readonly property bool used: root.state.windows.some(w => w.workspace === modelData)
+                width: root.cellWidth
+                height: 24
+
+                Rectangle {
+                    id: mark
+                    anchors.centerIn: parent
+                    width: cell.current ? 34 : 22
+                    height: 22
+                    radius: height / 2
+                    color: cell.current ? "transparent" : pointer.containsMouse ? Theme.surface : "transparent"
+                    Behavior on color {
+                        Tint {}
+                    }
                 }
                 Text {
                     anchors.centerIn: parent
@@ -68,13 +90,13 @@ Row {
                     font.pixelSize: Theme.smallFontSize
                     font.bold: cell.current || cell.used
                 }
-            }
-            MouseArea {
-                id: pointer
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.go(cell.modelData)
+                MouseArea {
+                    id: pointer
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.go(cell.modelData)
+                }
             }
         }
     }
