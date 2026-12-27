@@ -244,3 +244,40 @@ def smaller(desktop):
     small, main = desktop.pixels(SURFACE, area), desktop.pixels(FILL, area)
     assert small > 200, "the second screen's box is not drawn"
     assert 1.5 < main / small < 3, f"not sized by resolution: {main} against {small}"
+
+
+# Below the clock's letters at 100%, where only a clock twice the size reaches.
+UNDER_CLOCKS = ("300x8+0+30", "300x8+640+30")
+
+
+@when("I make the second screen twice as large")
+def double(desktop):
+    for region in UNDER_CLOCKS:
+        assert desktop.brightest(region) < 0.7
+    desktop.kit("scale", "2", "second")
+    wait("the scale", lambda: desktop.logged("scale 2.000 on second"))
+
+
+@then("only the second screen's bar is taller")
+def taller(desktop):
+    first, second = UNDER_CLOCKS
+    wait("the larger clock", lambda: desktop.brightest(second) > 0.7, 30)
+    assert desktop.brightest(first) < 0.7
+
+
+@then("the second screen keeps its scale when plugged in again")
+def kept(desktop):
+    monitor(desktop, "unplug")
+    wait("the screen to go", lambda: desktop.logged("screen removed"))
+    monitor(desktop, "plug")
+    wait("the same scale", lambda: desktop.logged("scale 2.000 on second") == 2)
+
+
+@then("the workspaces keep clear of the clock")
+def clear(desktop):
+    # The narrow screen starts here; its clock ends about 150 pixels in.
+    start = 1280 - 427
+    pill = desktop.find(FILL, f"427x36+{start}+0", 100)
+    assert pill[0] - 17 > start + 150, (
+        f"the current workspace is drawn over the clock at {pill}"
+    )

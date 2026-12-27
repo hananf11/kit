@@ -53,16 +53,13 @@ impl Demo {
         self.layout();
     }
 
-    pub(crate) fn title_bar(&mut self, i: usize) -> MemoryRenderBuffer {
+    pub(crate) fn title_bar(&mut self, i: usize, factor: f64) -> MemoryRenderBuffer {
         let focused = Some(i) == self.top();
         let hovered = self.button_at(self.pos).filter(|h| h.0 == i).map(|h| h.1);
-        let factor = self.scale();
         let palette = self.palette;
         let w = &mut self.windows[i];
         let key = (w.frame.size.w, focused, hovered, factor.to_bits());
-        if let Some((b, k)) = &w.bar
-            && *k == key
-        {
+        if let Some((b, _)) = w.bar.iter().find(|(_, k)| *k == key) {
             return b.clone();
         }
         let width = key.0;
@@ -160,21 +157,26 @@ impl Demo {
             Transform::Normal,
             None,
         );
-        w.bar = Some((buf.clone(), key));
+        w.bar.retain(|(_, k)| k.3 != key.3);
+        w.bar.push((buf.clone(), key));
         buf
     }
 
-    /// The picture, seen from `view`: the top left of the screen being drawn.
+    /// The picture of one screen, in its own pixels.
     pub(crate) fn elements(
         &mut self,
         r: &mut GlesRenderer,
-        view: Point<i32, Logical>,
+        screen: usize,
     ) -> Vec<Elem<GlesRenderer>> {
+        let view = self.geometry(screen).loc;
         let mut out: Vec<Elem<GlesRenderer>> = Vec::new();
-        let factor = self.scale();
+        let factor = self.scale_of(screen);
         let scale = Scale::from(factor);
-        self.cursor_elements(r, &mut out, view);
-        self.privacy_elements(r, &mut out, view);
+        self.cursor_elements(r, &mut out, view, factor);
+        // Only the main screen says that something is recording.
+        if screen == self.main_index() {
+            self.privacy_elements(r, &mut out, view);
+        }
         if self.locked {
             for (l, output) in &self.lock_surfaces {
                 let at = (output.current_location() - view)
@@ -232,7 +234,7 @@ impl Demo {
             if leaving.is_none() && (!self.visible(&self.windows[i]) || !self.windows[i].mapped) {
                 continue;
             }
-            let bar = self.title_bar(i);
+            let bar = self.title_bar(i, factor);
             let focused = Some(i) == top;
             let w = &mut self.windows[i];
             let f = w.frame;

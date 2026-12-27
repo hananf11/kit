@@ -40,7 +40,6 @@ use smithay::{
         },
         renderer::{
             ExportMem, ImportAll, ImportMem,
-            damage::OutputDamageTracker,
             element::{
                 AsRenderElements, Kind,
                 memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},

@@ -33,7 +33,11 @@ enum Command {
     /// End the Kit session
     Logout,
     /// Set the display scale, from 1 to 3, such as 1.5
-    Scale { factor: String },
+    Scale {
+        factor: String,
+        /// One screen by name, such as eDP-1; all of them without
+        screen: Option<String>,
+    },
     /// Make a screen the main one, by its name, such as eDP-1
     MainScreen { name: String },
     /// Move a screen, in logical pixels from the top left of the arrangement
@@ -173,7 +177,10 @@ fn in_session(command: &Command) -> Option<Result<()>> {
     Some(match command {
         Command::Lock => run::request(&["lock"]),
         Command::Logout => run::request(&["logout"]),
-        Command::Scale { factor } => run::request(&["scale", factor]),
+        Command::Scale { factor, screen } => match screen {
+            Some(screen) => run::request(&["scale", factor, screen]),
+            None => run::request(&["scale", factor]),
+        },
         Command::MainScreen { name } => run::request(&["main-screen", name]),
         Command::Identify => run::request(&["identify"]),
         Command::ScreenPlace { name, x, y } => {

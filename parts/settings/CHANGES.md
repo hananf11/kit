@@ -2,7 +2,7 @@
 
 ## 0.4.0
 
-Display shows the screens as they stand, at their own shape, sized by resolution; drag to arrange them, click to choose the main one.
+Each screen has its own scale. Display shows the screens as they stand, at their own shape, sized by resolution; drag to arrange them, click to choose the main one.
 
 ## 0.3.0
 

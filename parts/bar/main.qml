@@ -72,15 +72,22 @@ Scope {
             }
 
             Slot {
+                id: leftSide
                 name: "left"
                 anchors.left: parent.left
                 anchors.leftMargin: Theme.space
             }
             Slot {
                 name: "center"
-                anchors.horizontalCenter: parent.horizontalCenter
+                // In the middle, or as near to it as the groups at the sides allow. Without room
+                // between them it gives way, so nothing is ever drawn over anything else.
+                readonly property real from: leftSide.x + leftSide.width + Theme.space
+                readonly property real to: rightSide.x - Theme.space - width
+                x: Math.max(from, Math.min((parent.width - width) / 2, to))
+                visible: from <= to
             }
             Slot {
+                id: rightSide
                 name: "right"
                 anchors.right: parent.right
                 // With the status button's own padding, as far in as the clock is on the left.

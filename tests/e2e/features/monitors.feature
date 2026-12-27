@@ -60,3 +60,15 @@ Feature: More than one monitor
     When a smaller monitor is plugged in
     And I open the display settings
     Then its box is about half the size of the first
+
+  Scenario: each screen has its own scale
+    Given a desktop with one screen
+    When a second monitor is plugged in
+    And I make the second screen twice as large
+    Then only the second screen's bar is taller
+    And the second screen keeps its scale when plugged in again
+
+  Scenario: nothing overlaps on a narrow screen
+    Given a desktop with one screen
+    When a smaller monitor is plugged in
+    Then the workspaces keep clear of the clock

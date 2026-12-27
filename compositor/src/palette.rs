@@ -69,7 +69,7 @@ impl Demo {
         };
         if self.palette != old {
             for window in &mut self.windows {
-                window.bar = None;
+                window.bar.clear();
             }
         }
     }

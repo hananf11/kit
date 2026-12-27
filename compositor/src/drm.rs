@@ -287,7 +287,6 @@ fn add_panel(
         .find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED))
         .unwrap_or(&info.modes()[0]);
     let name = format!("{}-{}", info.interface().as_str(), info.interface_id());
-    let first = s.screens.is_empty();
     // A screen kept after it was unplugged gives way to the next one that arrives.
     let stale = s
         .screens
@@ -295,19 +294,18 @@ fn add_panel(
         .position(|x| d.panels.iter().all(|p| p.output != x.output));
     let output = s.add_screen(name.clone());
     let wl_mode = OutMode::from(mode);
-    let factor = (!first).then(|| s.screens[0].output.current_scale());
-    output.change_current_state(Some(wl_mode), Some(Transform::Normal), factor, None);
+    output.change_current_state(Some(wl_mode), Some(Transform::Normal), None, None);
     output.set_preferred(wl_mode);
     if let Some(stale) = stale {
         s.remove_screen(stale);
     }
-    if first {
-        // A first guess from how dense the screen is; Settings changes it.
-        let dense = info.size().filter(|mm| mm.0 > 0).map_or(1.0, |mm| {
-            let dpi = f64::from(wl_mode.size.w) * 25.4 / f64::from(mm.0);
-            ((dpi / 170.0 * 4.0).round() / 4.0).clamp(1.0, 3.0)
-        });
-        s.restore_scale(dense);
+    // A first guess from how dense the screen is; Settings changes it.
+    let dense = info.size().filter(|mm| mm.0 > 0).map_or(1.0, |mm| {
+        let dpi = f64::from(wl_mode.size.w) * 25.4 / f64::from(mm.0);
+        ((dpi / 170.0 * 4.0).round() / 4.0).clamp(1.0, 3.0)
+    });
+    if let Some(at) = s.screens.iter().position(|x| x.output == output) {
+        s.restore_scale(at, dense);
     }
     let surface = d.manager.lock().initialize_output::<_, Elem<GlesRenderer>>(
         crtc,
@@ -343,8 +341,10 @@ fn render(s: &mut Demo) {
     if d.active {
         for panel in d.panels.iter_mut().filter(|p| !p.flipping) {
             drawn = true;
-            let view = panel.output.current_location();
-            let elements = s.elements(&mut d.renderer, view);
+            let Some(at) = s.screens.iter().position(|x| x.output == panel.output) else {
+                continue;
+            };
+            let elements = s.elements(&mut d.renderer, at);
             match panel.surface.render_frame(
                 &mut d.renderer,
                 &elements,

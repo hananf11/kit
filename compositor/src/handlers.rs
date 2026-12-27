@@ -110,7 +110,7 @@ impl XdgShellHandler for Demo {
             foreign,
             frame: Rectangle::default(),
             logged: Rectangle::default(),
-            bar: None,
+            bar: Vec::new(),
             sides: Default::default(),
         });
         self.layout();

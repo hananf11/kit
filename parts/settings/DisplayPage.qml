@@ -39,20 +39,33 @@ Column {
         }
     }
 
-    Label {
-        text: "Scale"
-    }
-    Flow {
-        width: parent.width
-        spacing: Theme.space
-        Repeater {
-            model: [1, 1.25, 1.5, 1.67, 1.75, 2, 2.5, 3]
-            Choice {
-                busy: view.app.busy
-                required property real modelData
-                text: Math.round(modelData * 100) + "%"
-                selected: Math.abs(view.app.scale - modelData) < 0.01
-                onPicked: view.app.run(["scale", String(modelData)], "scale")
+    // One row for each screen; with one screen it is simply "Scale".
+    Repeater {
+        model: view.app.screens
+        Column {
+            id: scaled
+            required property var modelData
+            required property int index
+            readonly property bool alone: view.app.screens.length < 2
+            width: view.width
+            spacing: Theme.space
+            Label {
+                text: scaled.alone ? "Scale" : "Scale of screen " + (scaled.index + 1) + " (" + scaled.modelData.name + ")"
+            }
+            Flow {
+                width: parent.width
+                spacing: Theme.space
+                Repeater {
+                    model: [1, 1.25, 1.5, 1.67, 1.75, 2, 2.5, 3]
+                    Choice {
+                        busy: view.app.busy
+                        required property real modelData
+                        text: Math.round(modelData * 100) + "%"
+                        selected: Math.abs(scaled.modelData.scale - modelData) < 0.01
+                        onPicked: view.app.run(scaled.alone ? ["scale", String(modelData)]
+                            : ["scale", String(modelData), scaled.modelData.name], "scale")
+                    }
+                }
             }
         }
     }

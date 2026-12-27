@@ -1,6 +1,15 @@
 //! Running inside another desktop, as one window. This is how Kit is tried and tested.
 
 use crate::*;
+use smithay::{
+    backend::renderer::{
+        Color32F, Frame as _, Renderer,
+        element::utils::{CropRenderElement, Relocate, RelocateRenderElement},
+        gles::{GlesError, GlesTarget},
+        utils::draw_render_elements,
+    },
+    utils::Size,
+};
 
 /// Bytes in one pixel of a screenshot.
 const PIXEL: i32 = 4;
@@ -13,20 +22,26 @@ pub(crate) fn start(
     let (mut backend, winit_source) = winit::init::<GlesRenderer>()?;
     state.add_screen("winit".into());
     state.share_window(backend.window_size());
-    state.restore_scale(1.0);
+    state.restore_scale(0, 1.0);
     state.restore_input();
     handle.insert_source(winit_source, move |event, _, s| match event {
         WinitEvent::Resized { size, .. } => s.share_window(size),
         WinitEvent::Input(InputEvent::PointerMotionAbsolute { event }) => {
-            let sz = s
-                .window_size
-                .to_f64()
-                .to_logical(s.scale())
-                .to_i32_round::<i32>();
-            s.pointer_motion(
-                (event.x_transformed(sz.w), event.y_transformed(sz.h)).into(),
-                Event::time(&event),
-            );
+            let size = s.window_size;
+            let (x, y) = (event.x_transformed(size.w), event.y_transformed(size.h));
+            let slices = s.slices();
+            let under = slices
+                .iter()
+                .rev()
+                .find(|(_, slice)| x >= f64::from(slice.loc.x));
+            let Some(&(i, slice)) = under.or(slices.first()) else {
+                return;
+            };
+            let factor = s.scale_of(i);
+            let within: Point<f64, Logical> =
+                ((x - f64::from(slice.loc.x)) / factor, y / factor).into();
+            let at = s.geometry(i).loc.to_f64() + within;
+            s.pointer_motion(at, Event::time(&event));
         }
         WinitEvent::Input(InputEvent::PointerAxis { event }) => s.pointer_axis::<WinitInput>(event),
         WinitEvent::Input(InputEvent::PointerButton { event }) => {
@@ -37,18 +52,10 @@ pub(crate) fn start(
         }
         WinitEvent::Redraw => {
             let size = backend.window_size();
-            // One picture of the whole window, however many screens it is cut into.
-            let mut tracker = OutputDamageTracker::new(size, s.scale(), Transform::Flipped180);
             // A frame that fails is logged and skipped. The next redraw is still asked for.
             match backend.bind() {
                 Ok((renderer, mut fb)) => {
-                    let els = s.elements(renderer, (0, 0).into());
-                    // Age 0 repaints everything. Reusing old buffers can leave a frame with
-                    // nothing to draw, and swapping it killed the compositor on lock under
-                    // software EGL.
-                    if let Err(err) =
-                        tracker.render_output(renderer, &mut fb, 0, &els, col(BACKGROUND))
-                    {
+                    if let Err(err) = s.draw_window(renderer, &mut fb, size) {
                         eprintln!("kit-compositor: drawing a frame: {err}");
                     }
                 }
@@ -62,12 +69,7 @@ pub(crate) fn start(
                 // the read-back never interferes with the presented frame.
                 match backend.bind() {
                     Ok((renderer, mut fb)) => {
-                        let els = s.elements(renderer, (0, 0).into());
-                        let mut full =
-                            OutputDamageTracker::new(size, s.scale(), Transform::Flipped180);
-                        if let Err(err) =
-                            full.render_output(renderer, &mut fb, 0, &els, col(BACKGROUND))
-                        {
+                        if let Err(err) = s.draw_window(renderer, &mut fb, size) {
                             eprintln!("kit-compositor: drawing a screenshot: {err}");
                         }
                         for frame in std::mem::take(&mut s.captures) {
@@ -134,4 +136,38 @@ pub(crate) fn start(
         _ => {}
     })?;
     Ok(())
+}
+
+impl Demo {
+    /// Draws every screen into its part of the window, all of it: reusing old buffers can leave a
+    /// frame with nothing to draw, and swapping it killed the compositor on lock under software
+    /// EGL.
+    fn draw_window(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        fb: &mut GlesTarget<'_>,
+        size: Size<i32, Physical>,
+    ) -> Result<(), GlesError> {
+        let screens: Vec<_> = self
+            .slices()
+            .into_iter()
+            .map(|(i, slice)| (slice, self.scale_of(i), self.elements(renderer, i)))
+            .collect();
+        let whole = Rectangle::from_size(size);
+        let mut frame = renderer.render(fb, size, Transform::Flipped180)?;
+        frame.clear(Color32F::from(col(BACKGROUND)), &[whole])?;
+        for (slice, factor, elements) in screens {
+            let factor = Scale::from(factor);
+            let placed: Vec<_> = elements
+                .into_iter()
+                .filter_map(|e| {
+                    let moved =
+                        RelocateRenderElement::from_element(e, slice.loc, Relocate::Relative);
+                    CropRenderElement::from_element(moved, factor, slice)
+                })
+                .collect();
+            draw_render_elements(&mut frame, factor, &placed, &[whole])?;
+        }
+        frame.finish().map(|_| ())
+    }
 }

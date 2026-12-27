@@ -99,11 +99,11 @@ impl Demo {
         r: &mut GlesRenderer,
         out: &mut Vec<Elem<GlesRenderer>>,
         view: Point<i32, smithay::utils::Logical>,
+        factor: f64,
     ) {
         if !self.cursor_seen {
             return;
         }
-        let factor = self.scale();
         let pos = self.pos - view.to_f64();
         let at = |hot: (i32, i32)| -> Point<f64, Physical> {
             (

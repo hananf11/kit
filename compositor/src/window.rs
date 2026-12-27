@@ -113,6 +113,6 @@ pub(crate) struct Win {
     pub(crate) foreign: ForeignToplevelHandle,
     pub(crate) frame: Rectangle<i32, Logical>,
     pub(crate) logged: Rectangle<i32, Logical>,
-    pub(crate) bar: Option<(MemoryRenderBuffer, BarLook)>,
+    pub(crate) bar: Vec<(MemoryRenderBuffer, BarLook)>,
     pub(crate) sides: [SolidColorBuffer; 3],
 }

@@ -1,7 +1,7 @@
 //! Workspaces, and the socket the shell and `kit` talk to.
 //!
 //! One request per connection, ending in a newline; words are separated by NUL:
-//! `lock`, `logout`, `menu`, `volume up|down|mute|mic-mute`, `watch`, `scale FACTOR`, `input KEY VALUE`, `status-width PIXELS`, `monitor plug|unplug [WIDTH]` (nested only, pixels), `main-screen NAME`, `screen-place NAME X Y`, `identify`, `workspace N`, `move N`, `focus ID`, `present APP`, `close ID`, `spawn PROGRAM ARGS..`.
+//! `lock`, `logout`, `menu`, `volume up|down|mute|mic-mute`, `watch`, `scale FACTOR [SCREEN]`, `input KEY VALUE`, `status-width PIXELS`, `monitor plug|unplug [WIDTH]` (nested only, pixels), `main-screen NAME`, `screen-place NAME X Y`, `identify`, `workspace N`, `move N`, `focus ID`, `present APP`, `close ID`, `spawn PROGRAM ARGS..`.
 //! `watch` keeps the connection open and sends a line of JSON whenever something changes.
 
 use std::{
@@ -89,19 +89,15 @@ impl Demo {
             .collect();
         // Left to right, then top to bottom, as they are numbered for the user.
         let main = self.main_index();
-        let mut order: Vec<usize> = (0..self.screens.len()).collect();
-        order.sort_by_key(|&i| {
-            let at = self.geometry(i).loc;
-            (at.x, at.y)
-        });
-        let screens: Vec<String> = order
+        let screens: Vec<String> = self
+            .in_order()
             .iter()
             .map(|&i| {
                 let s = &self.screens[i];
                 let size = s.output.current_mode().map(|m| m.size).unwrap_or_default();
                 let at = self.geometry(i);
                 format!(
-                    r#"{{"name":{},"width":{},"height":{},"x":{},"y":{},"logicalWidth":{},"logicalHeight":{},"main":{}}}"#,
+                    r#"{{"name":{},"width":{},"height":{},"x":{},"y":{},"logicalWidth":{},"logicalHeight":{},"scale":{},"main":{}}}"#,
                     quote(&s.output.name()),
                     size.w,
                     size.h,
@@ -109,6 +105,7 @@ impl Demo {
                     at.loc.y,
                     at.size.w,
                     at.size.h,
+                    self.scale_of(i),
                     i == main
                 )
             })
@@ -190,7 +187,8 @@ impl Demo {
             }
             ("scale", _) => {
                 let factor = words.get(1).and_then(|w| w.parse().ok());
-                if !factor.is_some_and(|f| self.choose_scale(f)) {
+                let screen = words.get(2).copied();
+                if !factor.is_some_and(|f| self.choose_scale(screen, f)) {
                     return;
                 }
             }

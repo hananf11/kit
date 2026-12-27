@@ -63,6 +63,11 @@ impl Demo {
                 top_level.send_pending_configure();
             }
         }
+        for w in &self.windows {
+            if let Some(t) = w.window.toplevel() {
+                self.prefer_scale(t.wl_surface(), self.scale_of(w.screen));
+            }
+        }
         self.focus_top();
         self.publish();
     }

@@ -118,7 +118,8 @@ impl Demo {
     pub(crate) fn geometry(&self, i: usize) -> Rectangle<i32, Logical> {
         let output = &self.screens[i.min(self.screens.len() - 1)].output;
         let mode = output.current_mode().map(|m| m.size).unwrap_or_default();
-        let size: Size<i32, Logical> = mode.to_f64().to_logical(self.scale()).to_i32_round();
+        let factor = output.current_scale().fractional_scale();
+        let size: Size<i32, Logical> = mode.to_f64().to_logical(factor).to_i32_round();
         Rectangle::new(output.current_location(), size)
     }
 
@@ -229,6 +230,31 @@ impl Demo {
         true
     }
 
+    /// The screens left to right, then top to bottom.
+    pub(crate) fn in_order(&self) -> Vec<usize> {
+        let mut order: Vec<usize> = (0..self.screens.len()).collect();
+        order.sort_by_key(|&i| {
+            let at = self.geometry(i).loc;
+            (at.x, at.y)
+        });
+        order
+    }
+
+    /// The part of the nested window that shows each screen, in the order they stand.
+    pub(crate) fn slices(&self) -> Vec<(usize, Rectangle<i32, Physical>)> {
+        let mut x = 0;
+        self.in_order()
+            .into_iter()
+            .map(|i| {
+                let mode = self.screens[i].output.current_mode();
+                let size = mode.map(|m| m.size).unwrap_or_default();
+                let slice = Rectangle::new((x, 0).into(), size);
+                x += size.w;
+                (i, slice)
+            })
+            .collect()
+    }
+
     /// Nested in another desktop, the screens are equal slices of the one window.
     pub(crate) fn share_window(&mut self, window: Size<i32, Physical>) {
         let count = self.screens.len() as i32;
@@ -258,18 +284,16 @@ impl Demo {
             if self.screens.len() > 1 {
                 return false;
             }
-            let output = self.add_screen("second".into());
-            output.change_current_state(
-                None,
-                None,
-                Some(self.screens[0].output.current_scale()),
-                None,
-            );
+            self.add_screen("second".into());
         } else if !self.remove_screen(1) {
             return false;
         }
         self.second_width = width.filter(|w| plugged && (1..self.window_size.w).contains(w));
         self.share_window(self.window_size);
+        if plugged {
+            let like_first = self.scale_of(0);
+            self.restore_scale(1, like_first);
+        }
         true
     }
 
