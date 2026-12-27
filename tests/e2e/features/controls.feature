@@ -32,3 +32,21 @@ Feature: Controls in the status menu and settings
     Then the volume slider is empty
     When I click the speaker
     Then the volume slider shows the level again
+
+  Scenario: muting the microphone
+    Given a desktop with the status menu open
+    When I click the microphone
+    Then Kit asks the system to mute the microphone
+    And the microphone slider is empty
+    And the speakers are left alone
+
+  Scenario Outline: choosing between several audio devices
+    Given a desktop with the status menu open
+    When I click Settings
+    And I open the sound page and choose the second <kind>
+    Then Kit asks the system to use the <device>
+
+    Examples:
+      | kind       | device             |
+      | output     | headset            |
+      | microphone | headset microphone |

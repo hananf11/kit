@@ -23,6 +23,7 @@ scripts/try
 | Alt+Enter | terminal |
 | Alt+Q | close the window |
 | Alt+Left, Alt+Right | snap |
+| drag the title bar to the left, right or top edge | snap or maximise |
 | Alt+drag | move or resize |
 | Alt+S | settings |
 | Alt+L, or `kit lock` | lock (the password is `password`) |

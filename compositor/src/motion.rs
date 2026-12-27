@@ -11,7 +11,7 @@ use smithay::{
 
 use crate::{Demo, Win};
 
-const LENGTH: Duration = Duration::from_millis(170);
+const LENGTH: Duration = Duration::from_millis(220);
 
 pub struct Motion {
     start: Instant,
@@ -38,20 +38,22 @@ impl Win {
 
 impl Demo {
     /// A window is drawn from its first picture on, rising into place.
-    pub(crate) fn appear(&mut self, root: &WlSurface) {
+    /// Returns whether the window has just appeared.
+    pub(crate) fn appear(&mut self, root: &WlSurface) -> bool {
         let animate = self.animate;
         let Some(window) = self.windows.iter_mut().find(|w| w.window.toplevel().is_some_and(|t| t.wl_surface() == root))
         else {
-            return;
+            return false;
         };
         if window.mapped || !with_renderer_surface_state(root, |s| s.buffer().is_some()).unwrap_or(false) {
-            return;
+            return false;
         }
         window.mapped = true;
         if animate {
             eprintln!("kit-compositor: animate open");
             window.start((0.0, 16.0), true);
         }
+        true
     }
 
     pub(crate) fn glide(window: &mut Win, from: Point<i32, Logical>, animate: bool) {
@@ -62,14 +64,31 @@ impl Demo {
         }
     }
 
-    /// The new workspace's windows come in from the side it is on.
-    pub(crate) fn slide(&mut self, from_the_right: bool) {
+    /// Both workspaces move together: the old one leaves as the new one arrives.
+    pub(crate) fn slide(&mut self, from: usize, forward: bool) {
+        self.leaving = None;
         if !self.animate {
             return;
         }
+        let width = f64::from(self.screen().w);
+        let side = if forward { 1.0 } else { -1.0 };
         let workspace = self.workspace;
-        for window in self.windows.iter_mut().filter(|w| w.workspace == workspace && !w.minimised) {
-            window.start((if from_the_right { 90.0 } else { -90.0 }, 0.0), true);
+        for window in self.windows.iter_mut().filter(|w| !w.minimised) {
+            if window.workspace == workspace {
+                window.start((side * width, 0.0), false);
+            }
         }
+        self.leaving = Some((from, Instant::now(), -side * width));
+        eprintln!("kit-compositor: animate workspace");
+    }
+
+    /// How far a window of the workspace being left is from its place, while it is still on screen.
+    pub(crate) fn leaving_offset(&self, window: &Win) -> Option<Point<f64, Logical>> {
+        let (from, start, to) = self.leaving?;
+        if window.workspace != from || window.minimised || !window.mapped {
+            return None;
+        }
+        let t = start.elapsed().as_secs_f64() / LENGTH.as_secs_f64();
+        (t < 1.0).then(|| (to * (1.0 - (1.0 - t).powi(3)), 0.0).into())
     }
 }

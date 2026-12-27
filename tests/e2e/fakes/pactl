@@ -1,10 +1,23 @@
 #!/bin/sh
+# Two outputs and two microphones. What is muted or chosen is kept beside the log.
 echo "pactl $*" >>"$KIT_FAKES_LOG"
+state=$KIT_FAKES_LOG
+default() { cat "$state.$1" 2>/dev/null || echo "$2"; }
+flip() { if [ -f "$state.$1" ]; then rm "$state.$1"; else : >"$state.$1"; fi; }
+mute() { if [ -f "$state.$1" ]; then echo "Mute: yes"; else echo "Mute: no"; fi; }
 case "$*" in
-  get-default-sink) echo speakers ;;
+  get-default-sink) default sink speakers ;;
+  get-default-source) default source builtin-mic ;;
   "get-sink-volume @DEFAULT_SINK@") echo "Volume: front-left: 26214 / 40% / -23.88 dB" ;;
-  "get-sink-mute @DEFAULT_SINK@") if [ -f "$KIT_FAKES_LOG.muted" ]; then echo "Mute: yes"; else echo "Mute: no"; fi ;;
-  "set-sink-mute @DEFAULT_SINK@ toggle") if [ -f "$KIT_FAKES_LOG.muted" ]; then rm "$KIT_FAKES_LOG.muted"; else : >"$KIT_FAKES_LOG.muted"; fi ;;
-  "set-sink-mute @DEFAULT_SINK@ 0") rm -f "$KIT_FAKES_LOG.muted" ;;
+  "get-source-volume @DEFAULT_SOURCE@") echo "Volume: front-left: 45875 / 70% / -9.29 dB" ;;
+  "get-sink-mute @DEFAULT_SINK@") mute muted ;;
+  "get-source-mute @DEFAULT_SOURCE@") mute mic-muted ;;
+  "set-sink-mute @DEFAULT_SINK@ toggle") flip muted ;;
+  "set-source-mute @DEFAULT_SOURCE@ toggle") flip mic-muted ;;
+  "set-sink-mute @DEFAULT_SINK@ 0") rm -f "$state.muted" ;;
+  "set-source-mute @DEFAULT_SOURCE@ 0") rm -f "$state.mic-muted" ;;
+  "set-default-sink "*) echo "$2" >"$state.sink" ;;
+  "set-default-source "*) echo "$2" >"$state.source" ;;
   "-f json list sinks") echo '[{"name":"speakers","description":"Speakers"},{"name":"headset","description":"Headset"}]' ;;
+  "-f json list sources") echo '[{"name":"speakers.monitor","description":"Monitor of Speakers"},{"name":"builtin-mic","description":"Built-in Microphone"},{"name":"headset-mic","description":"Headset Microphone"}]' ;;
 esac

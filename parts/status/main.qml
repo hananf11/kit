@@ -225,6 +225,10 @@ Row {
                         id: sound
                         width: parent.width
                     }
+                    Sound {
+                        width: parent.width
+                        input: true
+                    }
                     Network {
                         id: network
                         width: parent.width

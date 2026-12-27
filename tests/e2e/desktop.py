@@ -141,6 +141,7 @@ class Desktop:
             WAYLAND_DISPLAY="wayland-1",
             KIT_TRY_DIR=str(self.dir / "trial"),
             KIT_IDLE_LOCK_SECS=str(self.idle_seconds),
+            KIT_LOG_POINTER="1",
         )
         wait("the desktop", lambda: self.logged("ns=quickshell") and self.logged("ns=kit-bar"), 180)
         self.inner = self.text().split("listening on ")[1].split()[0]
@@ -289,7 +290,7 @@ class Desktop:
             self._call("stipc/feed_button", {"combo": "BTN_LEFT", "mode": mode})
             time.sleep(0.1)
 
-    def drag(self, start, end):
+    def drag(self, start, end, release=True):
         self.move(*start)
         self._call("stipc/feed_button", {"combo": "BTN_LEFT", "mode": "press"})
         time.sleep(0.2)
@@ -297,6 +298,10 @@ class Desktop:
             x, y = (a + (b - a) * step // 8 for a, b in zip(start, end))
             self._call("stipc/move_cursor", {"x": x, "y": y})
             time.sleep(0.05)
+        if release:
+            self.release()
+
+    def release(self):
         self._call("stipc/feed_button", {"combo": "BTN_LEFT", "mode": "release"})
         time.sleep(0.3)
 

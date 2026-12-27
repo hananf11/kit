@@ -2,7 +2,9 @@
 //! Floats windows centred, Alt+Left/Right snap, Alt+Enter kitty, Alt+Q close, compositor-drawn dusk
 //! title bars, wlr layer-shell, ext-foreign-toplevel-list and ext-session-lock.
 mod control;
+mod cursor;
 mod drm;
+mod snap;
 mod motion;
 mod palette;
 mod scale;
@@ -129,24 +131,6 @@ const BTN_LEFT: u32 = 0x110;
 const EDGE: f64 = 6.0;
 const MIN_W: i32 = 240;
 const MIN_H: i32 = 140;
-const CURSOR_FILL: u32 = 0xf2e9e1; // text
-const CURSOR_RESIZE: u32 = 0x8fd3b6;
-
-/// Draws a cursor bitmap from a shape mask: `fill` inside, a 1px dark outline around it.
-fn make_cursor(w: i32, h: i32, fill: u32, inside: impl Fn(f32, f32) -> bool) -> MemoryRenderBuffer {
-    let at = |x: i32, y: i32| x >= 0 && y >= 0 && x < w && y < h && inside(x as f32 + 0.5, y as f32 + 0.5);
-    let mut px = vec![0u8; (w * h * 4) as usize];
-    for y in 0..h {
-        for x in 0..w {
-            let c = if at(x, y) { Some(fill) } else if (-1..=1).any(|dy| (-1..=1).any(|dx| at(x + dx, y + dy))) { Some(0x100e14) } else { None };
-            if let Some(c) = c {
-                let o = ((y * w + x) * 4) as usize;
-                px[o..o + 4].copy_from_slice(&[c as u8, (c >> 8) as u8, (c >> 16) as u8, 255]);
-            }
-        }
-    }
-    MemoryRenderBuffer::from_slice(&px, Fourcc::Argb8888, (w, h), 1, Transform::Normal, None)
-}
 
 fn zone_at(f: &Rectangle<i32, Logical>, p: Point<f64, Logical>) -> Zone {
     let (x, y) = (p.x - f.loc.x as f64, p.y - f.loc.y as f64);
@@ -190,6 +174,8 @@ struct Demo {
     published: String,
     palette: palette::Palette,
     animate: bool,
+    /// The workspace sliding off screen: which, since when and how far.
+    leaving: Option<(usize, Instant, f64)>,
     theme_read: Option<std::time::SystemTime>,
     locked: bool,
     lock_surfaces: Vec<LockSurface>,
@@ -211,8 +197,10 @@ struct Demo {
     captures: Vec<Frame>,
     pos: Point<f64, Logical>,
     cursor_seen: bool,
-    cursor_resize: bool,
-    cursors: [MemoryRenderBuffer; 2],
+    cursors: cursor::Cursors,
+    cursor: CursorImageStatus,
+    /// The half of the screen a dragged window would take.
+    snap: Option<(Place, smithay::backend::renderer::element::solid::SolidColorBuffer)>,
     grab: Option<Grab>,
     log_ptr: bool,
     /// Lock after this long without input; `None` turns auto-lock off.
@@ -473,15 +461,24 @@ impl Demo {
                     if b { h = (f.size.h + dy).max(MIN_H); }
                 }
             }
+            let moving = matches!(g.kind, GrabKind::Move);
             if let Some(win) = self.windows.last_mut() {
                 win.frame = Rectangle::new((x, y).into(), (w, h).into());
                 win.place = Place::Free;
             }
             self.layout();
-        } else {
-            self.cursor_resize = !self.locked
-                && self.layer_focus(p).is_none()
-                && self.hit(p).is_some_and(|i| matches!(zone_at(&self.windows[i].frame, p), Zone::Edge { .. }));
+            let target = self.snap_at(p).filter(|_| moving);
+            if target != self.snap.as_ref().map(|s| s.0) {
+                self.snap = target.map(|place| {
+                    if self.log_ptr { eprintln!("kit-compositor: snap preview"); }
+                    let area = self.area(place);
+                    let mut colour = col(self.palette.accent);
+                    // Premultiplied and faint, so what is under it shows.
+                    for part in &mut colour { *part *= 0.22; }
+                    (place, SolidColorBuffer::new(area.size, colour))
+                });
+            }
+
         }
         let focus = if self.grab.is_some() { None } else { self.focus_under(p) };
         let ptr = self.seat.get_pointer().unwrap();
@@ -513,6 +510,18 @@ impl Demo {
         ptr.frame(self);
     }
 
+    /// Tells whatever is now under the pointer that it is there, without the mouse moving.
+    fn refocus_pointer(&mut self) {
+        if !self.cursor_seen || self.grab.is_some() {
+            return;
+        }
+        let under = self.focus_under(self.pos);
+        let ptr = self.seat.get_pointer().unwrap();
+        let time = smithay::backend::input::InputTime::from_millis(self.start.elapsed().as_millis() as u32);
+        ptr.motion(self, under, &MotionEvent { location: self.pos, serial: SERIAL_COUNTER.next_serial(), time });
+        ptr.frame(self);
+    }
+
     fn pointer_button(&mut self, button: u32, state: ButtonState, time: smithay::backend::input::InputTime) {
         self.last_input = Instant::now();
         let p = self.pos;
@@ -539,8 +548,18 @@ impl Demo {
                     Zone::Client => None,
                 };
                 if let Some(kind) = kind {
+                    // Dragging a snapped or maximised window away gives it back its own size.
+                    let frame = match (kind, self.windows.last_mut()) {
+                        (GrabKind::Move, Some(w)) if matches!(w.place, Place::Left | Place::Right | Place::Max) => {
+                            let size = w.restore.take().map_or_else(|| (frame.size.w * 2 / 3, frame.size.h * 2 / 3).into(), |r| r.1.size);
+                            // Keep the pointer the same way along the title bar.
+                            let along = (p.x - f64::from(frame.loc.x)) / f64::from(frame.size.w);
+                            let x = (p.x - along * f64::from(size.w)).round() as i32;
+                            Rectangle::new((x, frame.loc.y).into(), size)
+                        }
+                        _ => frame,
+                    };
                     eprintln!("kit-compositor: grab {}", if matches!(kind, GrabKind::Move) { "move" } else { "resize" });
-                    self.cursor_resize = !matches!(kind, GrabKind::Move);
                     self.grab = Some(Grab { kind, start: p, frame });
                     // The client loses pointer focus for the duration of the grab.
                     let ptr = self.seat.get_pointer().unwrap();
@@ -551,7 +570,14 @@ impl Demo {
             }
         }
         if state == ButtonState::Released && self.grab.is_some() {
-            self.grab = None;
+            let grabbed = self.grab.take();
+            if let (Some((place, _)), Some(start)) = (self.snap.take(), grabbed.map(|g| g.frame)) {
+                if let Some(window) = self.windows.last_mut() {
+                    window.restore = Some((Place::Free, start));
+                    window.place = place;
+                    eprintln!("kit-compositor: snapped by dragging");
+                }
+            }
             eprintln!("kit-compositor: grab end");
             self.layout(); // logs the committed geometry
             self.pointer_motion(p, time);
@@ -679,13 +705,7 @@ impl Demo {
         let mut out: Vec<Elem<GlesRenderer>> = Vec::new();
         let factor = self.scale();
         let scale = Scale::from(factor);
-        if self.cursor_seen {
-            let (buf, hot) = if self.cursor_resize { (self.cursors[1].clone(), 8.0) } else { (self.cursors[0].clone(), 0.0) };
-            let p: Point<f64, Physical> = ((self.pos.x - hot) * factor, (self.pos.y - hot) * factor).into();
-            if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(r, p, &buf, None, None, None, Kind::Cursor) {
-                out.push(Elem::Mem(e));
-            }
-        }
+        self.cursor_elements(r, &mut out);
         if self.locked {
             for l in &self.lock_surfaces {
                 out.extend(render_elements_from_surface_tree(r, l.wl_surface(), (0, 0), factor, 1.0, Kind::Unspecified));
@@ -702,16 +722,21 @@ impl Demo {
             }
         };
         layers(&mut out, r, &[Layer::Overlay, Layer::Top], &self.output);
+        if let Some((place, buffer)) = &self.snap {
+            let at = self.area(*place).loc.to_f64().to_physical(factor).to_i32_round();
+            out.push(Elem::Solid(SolidColorRenderElement::from_buffer(buffer, at, scale, 1.0, Kind::Unspecified)));
+        }
         let top = self.top();
         for i in (0..self.windows.len()).rev() {
-            if !self.visible(&self.windows[i]) || !self.windows[i].mapped {
+            let leaving = self.leaving_offset(&self.windows[i]);
+            if leaving.is_none() && (!self.visible(&self.windows[i]) || !self.windows[i].mapped) {
                 continue;
             }
             let bar = self.title_bar(i);
             let focused = Some(i) == top;
             let w = &mut self.windows[i];
             let f = w.frame;
-            let (offset, alpha) = w.moving();
+            let (offset, alpha) = leaving.map_or_else(|| w.moving(), |offset| (offset, 1.0));
             let shift = offset.to_physical(factor).to_i32_round();
             let cloc: Point<i32, Logical> = (f.loc.x + BORDER, f.loc.y + TITLE).into();
             let origin: Point<i32, Logical> = cloc - w.window.geometry().loc;
@@ -835,10 +860,11 @@ impl CompositorHandler for Demo {
                 popup.send_configure().ok();
             }
         }
+        let mut appeared = false;
         if !is_sync_subsurface(surface) {
             let mut root = surface.clone();
             while let Some(p) = get_parent(&root) { root = p; }
-            self.appear(&root);
+            appeared = self.appear(&root);
             if let Some(w) = self.windows.iter().find(|w| w.window.toplevel().unwrap().wl_surface() == &root) {
                 w.window.on_commit();
                 if !w.window.toplevel().unwrap().is_initial_configure_sent() {
@@ -846,7 +872,9 @@ impl CompositorHandler for Demo {
                 }
             }
         }
-        if let Some(l) = self.lock_surfaces.iter().find(|l| l.wl_surface() == surface) { let _ = l; }
+        if appeared {
+            self.refocus_pointer();
+        }
         let is_layer = layer_map_for_output(&self.output).layer_for_surface(surface, smithay::desktop::WindowSurfaceType::TOPLEVEL).is_some();
         if is_layer {
             let sent = with_states(surface, |s| s.data_map.get::<LayerSurfaceData>().unwrap().lock().unwrap().initial_configure_sent);
@@ -1016,7 +1044,9 @@ impl SeatHandler for Demo {
     type PointerFocus = WlSurface;
     type TouchFocus = WlSurface;
     fn seat_state(&mut self) -> &mut SeatState<Self> { &mut self.seat_state }
-    fn cursor_image(&mut self, _: &Seat<Self>, _: CursorImageStatus) {}
+    fn cursor_image(&mut self, _: &Seat<Self>, status: CursorImageStatus) {
+        self.set_cursor(status);
+    }
     fn focus_changed(&mut self, seat: &Seat<Self>, f: Option<&WlSurface>) {
         let client = f.and_then(|s| self.dh.get_client(s.id()).ok());
         set_data_device_focus(&self.dh, seat, client);
@@ -1112,25 +1142,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         captures: vec![],
         pos: (0.0, 0.0).into(),
         cursor_seen: false,
-        cursor_resize: false,
-        cursors: [
-            // Arrow: triangle with the hotspot at its tip.
-            make_cursor(16, 20, CURSOR_FILL, |x, y| {
-                let side = |ax: f32, ay: f32, bx: f32, by: f32| (bx - ax) * (y - ay) - (by - ay) * (x - ax);
-                let (d1, d2, d3) = (side(0.0, 0.0, 0.0, 17.0), side(0.0, 17.0, 11.0, 12.0), side(11.0, 12.0, 0.0, 0.0));
-                (d1 <= 0.0 && d2 <= 0.0 && d3 <= 0.0) || (d1 >= 0.0 && d2 >= 0.0 && d3 >= 0.0)
-            }),
-            // Resize: a plus, hotspot at its centre (8,8).
-            make_cursor(17, 17, CURSOR_RESIZE, |x, y| ((x - 8.5).abs() < 1.6 && (y - 8.5).abs() < 8.0) || ((y - 8.5).abs() < 1.6 && (x - 8.5).abs() < 8.0)),
-        ],
+        cursors: Default::default(),
+        cursor: CursorImageStatus::default_named(),
         workspace: 0,
         next_id: 1,
         watchers: vec![],
         published: String::new(),
         palette: Default::default(),
         animate: true,
+        leaving: None,
         theme_read: None,
         grab: None,
+        snap: None,
         log_ptr: std::env::var_os("KIT_LOG_POINTER").is_some(),
         idle_limit: match std::env::var("KIT_IDLE_LOCK_SECS").ok().and_then(|v| v.parse().ok()) {
             Some(0) => None,
@@ -1146,6 +1169,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _ = (&state.deco_state, &state.socket, PopupKind::Xdg as fn(_) -> _);
 
     IdleInhibitManagerState::new::<Demo>(&dh);
+    smithay::wayland::cursor_shape::CursorShapeManagerState::new::<Demo>(&dh);
     smithay::wayland::viewporter::ViewporterState::new::<Demo>(&dh);
     smithay::wayland::fractional_scale::FractionalScaleManagerState::new::<Demo>(&dh);
     let handle = event_loop.handle();

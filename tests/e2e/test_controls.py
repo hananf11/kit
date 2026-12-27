@@ -7,7 +7,7 @@ scenarios("features/controls.feature")
 
 # Rows of the status menu on the 1280x800 test screen.
 SLIDERS = {"brightness": 63, "volume": 99}
-SETTINGS, POWER, SLEEP = 171, 243, 279
+SETTINGS, POWER, SLEEP = 207, 279, 315
 CHANGES = {
     "set brightness": "brightnessctl -q -c backlight set",
     "set the volume": "pactl set-sink-volume",
@@ -86,3 +86,37 @@ def empty(desktop):
 @then("the volume slider shows the level again")
 def level(desktop):
     wait("the level", lambda: desktop.pixels(FILL, TRACK) > 200, 10)
+
+MICROPHONE, MIC_TRACK = 135, "170x8+1038+132"
+CHANGES |= {
+    "mute the microphone": "pactl set-source-mute @DEFAULT_SOURCE@ toggle",
+    "use the headset": "pactl set-default-sink headset",
+    "use the headset microphone": "pactl set-default-source headset-mic",
+}
+# The second row of each list on the sound page.
+SECOND = {"output": (700, 391), "microphone": (700, 550)}
+
+
+@when("I click the microphone")
+def microphone(desktop):
+    desktop.click(1016, MICROPHONE)
+
+
+@then("the microphone slider is empty")
+def mic_empty(desktop):
+    wait("an empty slider", lambda: desktop.pixels(FILL, MIC_TRACK) == 0, 10)
+
+
+@then("the speakers are left alone")
+def speakers_alone(desktop):
+    assert not desktop.asked("set-sink-mute")
+
+
+@when(parsers.parse("I open the sound page and choose the second {kind}"))
+def second(desktop, kind):
+    wait("the settings window", lambda: desktop.logged("window at"), 30)
+    time.sleep(3)
+    desktop.click(350, 302)
+    wait("the devices", lambda: desktop.asked("list sources"), 15)
+    wait("the page to settle", desktop.settled)
+    desktop.click(*SECOND[kind])

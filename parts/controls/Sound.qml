@@ -4,17 +4,23 @@ import QtQuick
 import "../theme"
 import "../icons/icons.js" as Icons
 
-// Volume and outputs, through pactl (PulseAudio or PipeWire). Hidden where there is no sound.
+// Volume or microphone level and the devices, through pactl (PulseAudio or PipeWire). Hidden
+// where there is no such device.
 Column {
     id: root
-    // Lists the outputs under the slider.
-    property bool outputs: false
+    // The microphone rather than the speakers.
+    property bool input: false
+    // Lists the devices under the slider.
+    property bool devices: false
+    readonly property string kind: input ? "source" : "sink"
+    readonly property string standard: input ? "@DEFAULT_SOURCE@" : "@DEFAULT_SINK@"
     property bool available: false
     property bool muted: false
     property real volume: 0
     property var sinks: []
     property string current: ""
-    readonly property string icon: muted || volume === 0 ? "speaker-x" : volume < 0.5 ? "speaker-low" : "speaker-high"
+    readonly property string icon: input ? (muted || volume === 0 ? "microphone-slash" : "microphone")
+        : muted || volume === 0 ? "speaker-x" : volume < 0.5 ? "speaker-low" : "speaker-high"
     // Muted is silent, so it shows as nothing; the level comes back on unmuting.
     readonly property real shown: muted ? 0 : volume
     visible: available
@@ -22,7 +28,7 @@ Column {
     function unmute() {
         if (root.muted) {
             root.muted = false;
-            root.pactl(["set-sink-mute", "@DEFAULT_SINK@", "0"]);
+            root.pactl(["set-" + root.kind + "-mute", root.standard, "0"]);
         }
     }
     function step(up) {
@@ -30,7 +36,7 @@ Column {
         if (root.muted && !up)
             return;
         root.unmute();
-        root.pactl(["set-sink-volume", "@DEFAULT_SINK@", up ? "+5%" : "-5%"]);
+        root.pactl(["set-" + root.kind + "-volume", root.standard, up ? "+5%" : "-5%"]);
     }
 
     function pactl(args) {
@@ -40,7 +46,7 @@ Column {
 
     Process {
         id: levels
-        command: ["sh", "-c", "pactl get-default-sink && pactl get-sink-volume @DEFAULT_SINK@ && pactl get-sink-mute @DEFAULT_SINK@"]
+        command: ["sh", "-c", "pactl get-default-$0 && pactl get-$0-volume $1 && pactl get-$0-mute $1", root.kind, root.standard]
         environment: ({ LC_ALL: "C" })
         stdout: StdioCollector {
             onStreamFinished: {
@@ -56,15 +62,16 @@ Column {
     }
     Process {
         id: list
-        command: ["pactl", "-f", "json", "list", "sinks"]
+        command: ["pactl", "-f", "json", "list", root.kind + "s"]
         stdout: StdioCollector {
             onStreamFinished: if (text.length > 0)
-                root.sinks = JSON.parse(text)
+                // Every output also has a "monitor" input, which is not a microphone.
+                root.sinks = JSON.parse(text).filter(d => !d.name.endsWith(".monitor"))
         }
     }
     function refresh() {
         levels.running = true;
-        if (root.outputs)
+        if (root.devices)
             list.running = true;
     }
     Timer {
@@ -87,15 +94,15 @@ Column {
         onMoved: v => {
             root.unmute();
             root.volume = v;
-            root.pactl(["set-sink-volume", "@DEFAULT_SINK@", Math.round(v * 100) + "%"]);
+            root.pactl(["set-" + root.kind + "-volume", root.standard, Math.round(v * 100) + "%"]);
         }
         onIconClicked: {
             root.muted = !root.muted;
-            root.pactl(["set-sink-mute", "@DEFAULT_SINK@", "toggle"]);
+            root.pactl(["set-" + root.kind + "-mute", root.standard, "toggle"]);
         }
     }
     Repeater {
-        model: root.outputs ? root.sinks : []
+        model: root.devices ? root.sinks : []
         Rectangle {
             id: row
             required property var modelData
@@ -119,7 +126,7 @@ Column {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: root.pactl(["set-default-sink", row.modelData.name])
+                onClicked: root.pactl(["set-default-" + root.kind, row.modelData.name])
             }
         }
     }
