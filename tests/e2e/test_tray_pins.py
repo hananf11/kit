@@ -7,8 +7,8 @@ from pytest_bdd import given, scenarios, then, when
 
 scenarios("features/tray_pins.feature")
 
-ICON, BAR_END, MENU = "#FF00FF", "400x36+880+0", "290x560+990+36"
-STATUS_BUTTON, APPS_ROW, SETTINGS_ROW = (1240, 14), (1060, 209), "200x40+995+200"
+ICON, BAR_END, MENU = "#FF00FF", "400x30+880+0", "290x560+990+30"
+STATUS_BUTTON, APPS_ROW, SETTINGS_ROW = (1240, 14), (1060, 272), "200x40+995+288"
 # The pin sits at the right end of an app's row.
 PIN_X = 1236
 
@@ -120,7 +120,7 @@ def scrolls(desktop):
     desktop.click(*APPS_ROW)
     time.sleep(1)
     before = desktop.screenshot()
-    desktop.move(1100, 280)
+    desktop.move(1100, 380)
     desktop.scroll(3)
     wait(
         "the rows to move",
