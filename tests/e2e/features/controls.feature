@@ -25,3 +25,10 @@ Feature: Controls in the status menu and settings
     When I click Settings
     And I open the network page and join "Cafe Kit" with a password
     Then the password reaches the network tool without appearing in its arguments
+
+  Scenario: muting shows the volume as nothing
+    Given a desktop with the status menu open
+    When I click the speaker
+    Then the volume slider is empty
+    When I click the speaker
+    Then the volume slider shows the level again

@@ -192,16 +192,16 @@ Scope {
 
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            color: Theme.text
-                            font.family: "Cantarell"
+                            color: Theme.onPhoto
+                            font.family: Theme.font
                             font.pixelSize: Theme.fontSize * 8
                             font.weight: Font.Bold
                             text: Qt.formatTime(clock.date, root.settings.clock === "12-hour" ? "h:mm" : "HH:mm")
                         }
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            color: Theme.muted
-                            font.family: "Cantarell"
+                            color: Theme.onPhotoMuted
+                            font.family: Theme.font
                             font.pixelSize: Theme.fontSize * 2
                             text: Qt.formatDate(clock.date, "dddd, d MMMM")
                         }
@@ -223,7 +223,7 @@ Scope {
                             Text {
                                 anchors.centerIn: parent
                                 color: Theme.background
-                                font.family: "Cantarell"
+                                font.family: Theme.font
                                 font.pixelSize: Theme.fontSize * 2.5
                                 font.weight: Font.Bold
                                 text: root.user.length > 0 ? root.user[0].toUpperCase() : "?"
@@ -231,8 +231,8 @@ Scope {
                         }
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            color: Theme.text
-                            font.family: "Cantarell"
+                            color: Theme.onPhoto
+                            font.family: Theme.font
                             font.pixelSize: Theme.fontSize * 2
                             font.weight: Font.DemiBold
                             text: root.user
@@ -266,7 +266,7 @@ Scope {
 
                             Text {
                                 anchors.centerIn: parent
-                                font.family: "Cantarell"
+                                font.family: Theme.font
                                 font.pixelSize: Theme.fontSize * 2
                                 color: Theme.text
                                 text: "\u2022".repeat(Math.min(root.typed.length, 20))
@@ -275,7 +275,7 @@ Scope {
                                 anchors.centerIn: parent
                                 visible: root.typed.length === 0
                                 color: Theme.muted
-                                font.family: "Cantarell"
+                                font.family: Theme.font
                                 font.pixelSize: Theme.fontSize * 1.5
                                 text: root.passwordState === "checking" ? "Checking\u2026" : "Password"
                             }
@@ -284,10 +284,10 @@ Scope {
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             height: 24
-                            font.family: "Cantarell"
+                            font.family: Theme.font
                             font.pixelSize: Theme.fontSize * 1.3
-                            color: root.passwordState === "wrong" || root.passwordState === "error" || root.fingerprintState === "nomatch" ? Theme.danger : Theme.muted
-                            text: root.passwordState === "wrong" ? "Sorry, that didn\u2019t work. Please try again."
+                            color: root.passwordState === "wrong" || root.passwordState === "error" || root.fingerprintState === "nomatch" ? Theme.onPhotoDanger : Theme.onPhotoMuted
+                            text: root.passwordState === "wrong" ? "Wrong password. Try again."
                                 : root.passwordState === "error" ? "Could not check the password."
                                 : root.fingerprintState === "scanning" ? "Or touch the fingerprint reader"
                                 : root.fingerprintState === "nomatch" ? "Fingerprint not recognised. Try again."

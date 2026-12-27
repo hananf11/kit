@@ -32,6 +32,8 @@ unset DISPLAY
 [ -z "${KIT_TRY_BUILD_ONLY:-}" ] || exit 0
 
 export KIT_SHELL=$start_shell
+export KIT_SCALE_FILE=$trial/scale
+export KIT_LIVE=$trial/data/kit/live.json
 export KIT_SETTINGS="env XDG_DATA_HOME=$trial/data XDG_CONFIG_HOME=$trial/config $PWD/target/debug/kit open settings"
 # The demo's password is always "password" (demo-auth.sh); your own password is never involved.
 # An enrolled fingerprint also unlocks, outside containers. The lock helper is named by path: a

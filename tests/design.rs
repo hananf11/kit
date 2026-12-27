@@ -14,7 +14,9 @@ fn parts_take_colours_and_font_sizes_from_the_theme() {
         let text =
             fs::read_to_string(&file).unwrap_or_else(|err| panic!("{}: {err}", file.display()));
         for (number, line) in text.lines().enumerate() {
-            let literal_colour = line.contains("\"#") || line.contains("Qt.rgba");
+            let literal_colour = line.contains("\"#")
+                || line.contains("Qt.rgba")
+                || line.contains("font.family: \"");
             let literal_size = line
                 .split_once("pixelSize:")
                 .is_some_and(|(_, v)| v.trim().starts_with(|c: char| c.is_ascii_digit()));

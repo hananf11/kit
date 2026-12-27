@@ -116,6 +116,7 @@ Scope {
                             anchors.leftMargin: Theme.space * 1.5
                             verticalAlignment: TextInput.AlignVCenter
                             color: Theme.text
+                            font.family: Theme.font
                             font.pixelSize: Theme.fontSize * 1.3
                             focus: true
                             Component.onCompleted: forceActiveFocus()
@@ -134,6 +135,7 @@ Scope {
                             visible: entry.text === ""
                             text: "Search apps and actions"
                             color: Theme.muted
+                            font.family: Theme.font
                             font.pixelSize: Theme.fontSize * 1.3
                         }
                     }
@@ -176,6 +178,7 @@ Scope {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: row.modelData.name
                                 color: Theme.text
+                                font.family: Theme.font
                                 font.pixelSize: Theme.fontSize
                             }
                             Text {
@@ -186,6 +189,7 @@ Scope {
                                 elide: Text.ElideRight
                                 text: row.modelData.hint
                                 color: Theme.muted
+                                font.family: Theme.font
                                 font.pixelSize: Theme.smallFontSize
                             }
                             MouseArea {
@@ -206,6 +210,7 @@ Scope {
                         verticalAlignment: Text.AlignVCenter
                         text: "Nothing matches. Try fewer letters."
                         color: Theme.muted
+                        font.family: Theme.font
                         font.pixelSize: Theme.fontSize
                     }
                 }

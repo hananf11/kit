@@ -107,8 +107,9 @@ Row {
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: sound.muted ? "Muted" : Math.round(sound.volume * 100) + "%"
+                    text: Math.round(sound.shown * 100) + "%"
                     color: Theme.text
+                    font.family: Theme.font
                     font.pixelSize: Theme.smallFontSize
                 }
             }
@@ -123,6 +124,7 @@ Row {
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.hasBattery ? Math.round(root.battery.percentage * 100) + "%" : ""
                     color: Theme.text
+                    font.family: Theme.font
                     font.pixelSize: Theme.smallFontSize
                 }
             }
@@ -143,7 +145,7 @@ Row {
             }
         }
         WheelHandler {
-            onWheel: event => sound.pactl(["set-sink-volume", "@DEFAULT_SINK@", event.angleDelta.y > 0 ? "+5%" : "-5%"])
+            onWheel: event => sound.step(event.angleDelta.y > 0)
         }
     }
 
@@ -167,6 +169,7 @@ Row {
             x: mark.x + mark.width + Theme.space * 1.5
             anchors.verticalCenter: parent.verticalCenter
             color: Theme.text
+            font.family: Theme.font
             font.pixelSize: Theme.fontSize
         }
         Text {
@@ -177,6 +180,7 @@ Row {
             elide: Text.ElideRight
             text: entry.value
             color: Theme.muted
+            font.family: Theme.font
             font.pixelSize: Theme.smallFontSize
         }
         MouseArea {

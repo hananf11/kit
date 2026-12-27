@@ -57,6 +57,7 @@ Row {
                     text: cell.modelData
                     color: cell.current ? Theme.background : cell.used ? Theme.text : Theme.muted
                     opacity: cell.current || cell.used ? 1 : 0.6
+                    font.family: Theme.font
                     font.pixelSize: Theme.smallFontSize
                     font.bold: cell.current || cell.used
                 }

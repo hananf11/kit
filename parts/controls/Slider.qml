@@ -69,6 +69,7 @@ Item {
         horizontalAlignment: Text.AlignRight
         text: Math.round(root.value * 100) + "%"
         color: Theme.muted
+        font.family: Theme.font
         font.pixelSize: Theme.smallFontSize
     }
 }

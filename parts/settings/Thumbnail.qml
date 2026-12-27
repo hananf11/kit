@@ -10,6 +10,7 @@ Rectangle {
     radius: Theme.radius
     color: Theme.surface
     Text {
+        font.family: Theme.font
         font.pixelSize: Theme.fontSize
         anchors.centerIn: parent
         visible: image.status === Image.Error

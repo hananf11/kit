@@ -19,6 +19,19 @@ FloatingWindow {
     readonly property string kit: Quickshell.env("KIT_BIN") || "kit"
     property var settings: []
     property var themes: []
+    // The display's scale, as the compositor reports it.
+    property real scale: 1
+    Process {
+        command: [root.kit, "watch"]
+        running: true
+        stdout: SplitParser {
+            onRead: line => {
+                const message = JSON.parse(line);
+                if (message.scale)
+                    root.scale = message.scale;
+            }
+        }
+    }
     property var options: ({})
     property string status: ""
     property string page: Quickshell.env("KIT_PAGE") || "Appearance"
@@ -87,33 +100,12 @@ FloatingWindow {
 
     component Label: Text {
         color: Theme.text
-        font.family: "Cantarell"
+        font.family: Theme.font
         font.pixelSize: Theme.fontSize
     }
 
-    component Choice: Rectangle {
-        id: choice
-        property alias text: caption.text
-        property bool selected: false
-        signal picked
-        width: caption.implicitWidth + 3 * Theme.space
-        height: caption.implicitHeight + 2 * Theme.space
-        radius: height / 2
-        color: selected ? Theme.accent : hover.containsMouse ? Qt.lighter(Theme.surface, 1.2) : Theme.surface
-        opacity: root.busy ? 0.6 : 1
-        Label {
-            id: caption
-            anchors.centerIn: parent
-            color: choice.selected ? Theme.background : Theme.text
-        }
-        MouseArea {
-            id: hover
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: if (!root.busy && !choice.selected)
-                choice.picked()
-        }
+    component Pick: Choice {
+        busy: root.busy
     }
 
     Column {
@@ -131,6 +123,16 @@ FloatingWindow {
                 height: 36
                 radius: Theme.radius
                 color: root.page === modelData || over.containsMouse ? Theme.surface : "transparent"
+                border.width: activeFocus ? 2 : 0
+                border.color: Theme.accent
+                activeFocusOnTab: true
+                function show() {
+                    root.page = tab.modelData;
+                    root.picking = null;
+                    flick.contentY = 0;
+                }
+                Keys.onReturnPressed: show()
+                Keys.onSpacePressed: show()
                 Label {
                     x: Theme.space * 1.5
                     anchors.verticalCenter: parent.verticalCenter
@@ -142,11 +144,7 @@ FloatingWindow {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        root.page = tab.modelData;
-                        root.picking = null;
-                        flick.contentY = 0;
-                    }
+                    onClicked: tab.show()
                 }
             }
         }
@@ -170,6 +168,7 @@ FloatingWindow {
 
             Label {
                 text: root.page
+                font.family: Theme.font
                 font.pixelSize: Theme.fontSize * 1.6
                 font.weight: Font.Bold
             }
@@ -180,6 +179,22 @@ FloatingWindow {
                 visible: active
                 sourceComponent: Column {
                     spacing: Theme.space
+                    Label {
+                        text: "Scale"
+                    }
+                    Flow {
+                        width: parent.width
+                        spacing: Theme.space
+                        Repeater {
+                            model: [1, 1.25, 1.5, 1.67, 1.75, 2, 2.5, 3]
+                            Pick {
+                                required property real modelData
+                                text: Math.round(modelData * 100) + "%"
+                                selected: Math.abs(root.scale - modelData) < 0.01
+                                onPicked: root.run(["scale", String(modelData)], "scale")
+                            }
+                        }
+                    }
                     Brightness {
                         id: brightness
                         width: parent.width
@@ -214,7 +229,7 @@ FloatingWindow {
                 visible: active
                 sourceComponent: Column {
                     spacing: Theme.space
-                    Choice {
+                    Pick {
                         visible: wifi.available
                         text: wifi.enabled_ ? "Turn Wi-Fi off" : "Turn Wi-Fi on"
                         onPicked: wifi.power(!wifi.enabled_)
@@ -233,6 +248,7 @@ FloatingWindow {
                 spacing: Theme.space
                 Label {
                     text: "Theme"
+                    font.family: Theme.font
                     font.pixelSize: Theme.fontSize * 1.4
                     font.weight: Font.Bold
                 }
@@ -240,13 +256,26 @@ FloatingWindow {
                     width: parent.width
                     spacing: Theme.space
                     Repeater {
-                        model: root.themes
-                        Choice {
+                        model: root.themes.filter(t => t.name !== "wallpaper")
+                        Pick {
                             required property var modelData
                             text: modelData.name
                             selected: modelData.active
                             onPicked: root.run(["theme", "set", modelData.name], "theme " + modelData.name)
                         }
+                    }
+                }
+                Row {
+                    id: fromWallpaper
+                    readonly property bool on: root.themes.some(t => t.name === "wallpaper" && t.active)
+                    spacing: Theme.space * 1.5
+                    Toggle {
+                        checked: fromWallpaper.on
+                        onToggled: root.run(["theme", "set", fromWallpaper.on ? "dusk" : "wallpaper"], "colours")
+                    }
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Take colours from the wallpaper"
                     }
                 }
             }
@@ -268,6 +297,7 @@ FloatingWindow {
                     Label {
                         visible: row.index === 0 || root.settings[row.index - 1].part !== row.modelData.part
                         text: row.modelData.part[0].toUpperCase() + row.modelData.part.slice(1)
+                        font.family: Theme.font
                         font.pixelSize: Theme.fontSize * 1.4
                         font.weight: Font.Bold
                     }
@@ -298,18 +328,23 @@ FloatingWindow {
                         width: parent.width
                         spacing: Theme.space
 
+                        Toggle {
+                            visible: row.modelData.type === "bool"
+                            checked: row.modelData.value === true
+                            onToggled: row.set(!checked)
+                        }
+
                         Repeater {
-                            model: row.modelData.type === "bool" ? [true, false]
-                                : row.modelData.type === "choice" ? row.modelData.options : []
-                            Choice {
+                            model: row.modelData.type === "choice" ? row.modelData.options : []
+                            Pick {
                                 required property var modelData
-                                text: modelData === true ? "On" : modelData === false ? "Off" : modelData
+                                text: modelData
                                 selected: row.modelData.value === modelData
                                 onPicked: row.set(modelData)
                             }
                         }
 
-                        Choice {
+                        Pick {
                             visible: row.modelData.type === "int"
                             text: "\u2212"
                             onPicked: if (row.modelData.value > row.modelData.min)
@@ -321,7 +356,7 @@ FloatingWindow {
                             verticalAlignment: Text.AlignVCenter
                             text: row.modelData.value
                         }
-                        Choice {
+                        Pick {
                             visible: row.modelData.type === "int"
                             text: "+"
                             onPicked: if (row.modelData.value < row.modelData.max)
@@ -337,7 +372,7 @@ FloatingWindow {
                                 path: row.modelData.type === "file" ? root.current(row.modelData) : ""
                                 onPicked: root.picking = row.modelData
                             }
-                            Choice {
+                            Pick {
                                 text: "Choose picture\u2026"
                                 onPicked: root.picking = row.modelData
                             }
@@ -354,15 +389,16 @@ FloatingWindow {
                                 anchors.fill: parent
                                 anchors.margins: Theme.space
                                 color: Theme.text
+                                font.family: Theme.font
                                 font.pixelSize: Theme.fontSize
                                 text: row.modelData.type === "text" ? row.modelData.value : ""
                                 onAccepted: row.set(text)
                             }
                         }
 
-                        Choice {
-                            visible: row.modelData.type !== "file"
-                            text: "Default"
+                        Pick {
+                            visible: row.modelData.type !== "file" && row.modelData.value !== row.modelData.default
+                            text: "Reset"
                             onPicked: root.run(["reset", row.modelData.part, row.modelData.key], row.modelData.label.toLowerCase())
                         }
                     }
@@ -371,93 +407,13 @@ FloatingWindow {
         }
     }
 
-    Item {
+    Pictures {
+        app: root
         visible: root.picking !== null
         anchors.fill: parent
         anchors.margins: 3 * Theme.space
         anchors.leftMargin: sidebar.width + 4 * Theme.space
         anchors.bottomMargin: footer.height + 2 * Theme.space
-        focus: visible
-        Keys.onEscapePressed: root.picking = null
-
-        Row {
-            id: heading
-            spacing: 2 * Theme.space
-            Choice {
-                text: "\u2190 Back"
-                onPicked: root.picking = null
-            }
-            Label {
-                height: 2 * Theme.space + implicitHeight
-                verticalAlignment: Text.AlignVCenter
-                text: root.picking ? root.picking.label : ""
-                font.pixelSize: Theme.fontSize * 1.4
-                font.weight: Font.Bold
-            }
-        }
-
-        Label {
-            anchors.right: parent.right
-            anchors.verticalCenter: heading.verticalCenter
-            visible: root.picking !== null && root.options[root.picking.part + " " + root.picking.key] === undefined
-            text: "Preparing pictures\u2026 this is only slow the first time."
-            color: Theme.muted
-        }
-
-        // A grid view only loads the pictures on screen.
-        GridView {
-            id: grid
-            anchors.top: heading.bottom
-            anchors.topMargin: 2 * Theme.space
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            readonly property int columns: Math.max(1, Math.floor(width / 190))
-            cellWidth: width / columns
-            cellHeight: cellWidth * 0.62 + Theme.fontSize * 2.2
-            model: {
-                const setting = root.picking;
-                if (!setting)
-                    return [];
-                const own = {
-                    name: "Default",
-                    path: setting["default-path"]
-                };
-                return [own].concat(root.options[setting.part + " " + setting.key] ?? []);
-            }
-            delegate: Item {
-                id: cell
-                required property var modelData
-                required property int index
-                width: grid.cellWidth
-                height: grid.cellHeight
-                Thumbnail {
-                    id: picture
-                    width: parent.width - Theme.space
-                    height: grid.cellWidth * 0.62
-                    path: cell.modelData.thumbnail ?? cell.modelData.path
-                    selected: root.picking !== null && root.current(root.picking) === cell.modelData.path
-                    onPicked: {
-                        const setting = root.picking;
-                        const what = setting.label.toLowerCase();
-                        root.run(cell.index === 0 ? ["reset", setting.part, setting.key] : ["set", setting.part, setting.key, cell.modelData.path], what);
-                        root.picking = null;
-                    }
-                }
-                Label {
-                    anchors.top: picture.bottom
-                    anchors.topMargin: 2
-                    width: picture.width
-                    elide: Text.ElideRight
-                    horizontalAlignment: Text.AlignHCenter
-                    color: Theme.muted
-                    // The file name without its folder, as words.
-                    text: cell.modelData.name.split("/").pop().replace(/[_-]+/g, " ")
-                }
-            }
-        }
     }
 
     Label {

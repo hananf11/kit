@@ -1,7 +1,7 @@
 //! Workspaces, and the socket the shell and `kit` talk to.
 //!
 //! One request per connection, ending in a newline; words are separated by NUL:
-//! `lock`, `logout`, `menu`, `watch`, `workspace N`, `move N`, `focus ID`, `close ID`, `spawn PROGRAM ARGS..`.
+//! `lock`, `logout`, `menu`, `watch`, `scale FACTOR`, `workspace N`, `move N`, `focus ID`, `close ID`, `spawn PROGRAM ARGS..`.
 //! `watch` keeps the connection open and sends a line of JSON whenever something changes.
 
 use std::{
@@ -82,7 +82,7 @@ impl Demo {
             })
             .collect();
         // The dock lists windows in the order they were opened, not stacking order.
-        format!(r#"{{"workspace":{},"windows":[{}]}}"#, self.workspace + 1, windows.join(","))
+        format!(r#"{{"workspace":{},"scale":{},"windows":[{}]}}"#, self.workspace + 1, self.scale(), windows.join(","))
     }
 
     fn send(&mut self, line: &str) {
@@ -129,6 +129,12 @@ impl Demo {
             // Nothing but locking works while locked.
             _ if self.locked => return,
             ("menu", _) => self.toggle_menu(),
+            ("scale", _) => {
+                let factor = words.get(1).and_then(|w| w.parse().ok());
+                if !factor.is_some_and(|f| self.choose_scale(f)) {
+                    return;
+                }
+            }
             ("logout", _) => self.signal.stop(),
             ("workspace", Some(n)) if n >= 1 => self.switch_workspace(n - 1),
             ("move", Some(n)) if n >= 1 => self.move_to_workspace(n - 1),

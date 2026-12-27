@@ -11,6 +11,17 @@ Warm, friendly and calm. The shell should be quieter than the apps on screen.
 - **Friendly:** rounded corners (`radius`), and anything clickable shows hover feedback and a pointing cursor.
 - **Restraint:** no gradients, shadows or decoration without a purpose.
 
+## Decided
+
+- **Font:** Atkinson Hyperlegible Next everywhere, shipped in `parts/font`. Every text sets `font.family: Theme.font`.
+- **Icons:** Phosphor, fill weight (bold where only a line reads well), from `parts/icons`, tinted by the theme.
+- **Bar:** clock left, workspaces centre, status right, with percentages beside sound and battery.
+- **Settings:** a sidebar with one page per area. On/off is a switch. "Reset" appears only after a change.
+- **Power:** expands inside the status menu; restart and shut down ask twice.
+- **Notifications:** bottom right, clear of window buttons.
+- **Lock screen:** light text on the darkened photo in every theme (`Theme.onPhoto`).
+- **Keyboard:** anything focusable shows a ring.
+
 Choose or add a theme to restyle everything at once (`themes/*.toml` are the built-in ones).
 
 `tests/design.rs` checks tokens, `src/theme.rs` checks contrast. `ci/e2e.sh` checks the open calendar for default black text. Neither judges taste: look at the screenshot.

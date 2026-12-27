@@ -1,7 +1,5 @@
 Feature: Working on the desktop
 
-  # Known failure, to fix later.
-  @xfail
   Scenario: windows stay on their own workspace
     Given a desktop with a terminal open
     When I press Alt and 2
@@ -19,4 +17,14 @@ Feature: Working on the desktop
   Scenario: a notification appears
     Given a running desktop
     When an app sends a notification
-    Then it shows at the top right
+    Then it shows at the bottom right
+
+  Scenario Outline: windows cannot be moved under the top bar
+    Given a desktop with a window open at <scale> percent
+    When I drag the window to the top of the screen
+    Then it stops below the bar
+
+    Examples:
+      | scale |
+      | 100   |
+      | 150   |

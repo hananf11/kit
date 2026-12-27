@@ -3,6 +3,8 @@
 //! title bars, wlr layer-shell, ext-foreign-toplevel-list and ext-session-lock.
 mod control;
 mod drm;
+mod palette;
+mod scale;
 
 use std::{ffi::OsString, process::{Child, Command}, sync::Arc, time::{Duration, Instant}};
 
@@ -89,14 +91,10 @@ use smithay::{
 
 // Dusk theme.
 const BACKGROUND: u32 = 0x221f2b;
-const SURFACE: u32 = 0x35303f;
-const MUTED: u32 = 0xb8aec2;
-const ACCENT: u32 = 0xf6b76b;
 const TITLE: i32 = 28;
 const BORDER: i32 = 2;
 const RADIUS: i32 = 12;
 
-const CLOSE: u32 = 0xe57373;
 
 /// Where title-bar button `n` sits across a window `width` wide; 0 is the rightmost.
 fn button_centre(width: i32, n: usize) -> f32 {
@@ -170,7 +168,7 @@ struct Win {
     foreign: ForeignToplevelHandle,
     frame: Rectangle<i32, Logical>,
     logged: Rectangle<i32, Logical>,
-    bar: Option<(MemoryRenderBuffer, (i32, bool, Option<usize>))>,
+    bar: Option<(MemoryRenderBuffer, (i32, bool, Option<usize>, u64))>,
     sides: [SolidColorBuffer; 3],
 }
 
@@ -186,6 +184,8 @@ struct Demo {
     next_id: u32,
     watchers: Vec<std::os::unix::net::UnixStream>,
     published: String,
+    palette: palette::Palette,
+    theme_read: Option<std::time::SystemTime>,
     locked: bool,
     lock_surfaces: Vec<LockSurface>,
     compositor_state: CompositorState,
@@ -239,6 +239,7 @@ impl Demo {
 
     /// Runs twice a second: auto-lock, and a new lock screen if one dies while locked.
     fn tick(&mut self) {
+        self.follow_theme();
         if let Some(child) = &mut self.locker {
             if !matches!(child.try_wait(), Ok(None)) {
                 self.locker = None;
@@ -282,7 +283,8 @@ impl Demo {
                 Place::Max => (z.loc.x, z.loc.y, z.size.w, z.size.h),
                 Place::Left => (z.loc.x, z.loc.y, z.size.w / 2, z.size.h),
                 Place::Right => (z.loc.x + z.size.w / 2, z.loc.y, z.size.w - z.size.w / 2, z.size.h),
-                Place::Free => (w.frame.loc.x, w.frame.loc.y, w.frame.size.w, w.frame.size.h),
+                // Never under the bar, where the title bar could not be grabbed again.
+                Place::Free => (w.frame.loc.x, w.frame.loc.y.max(z.loc.y), w.frame.size.w, w.frame.size.h),
             };
             let want = Rectangle::new((fx, fy).into(), (fw, fh).into());
             w.frame = want;
@@ -445,7 +447,7 @@ impl Demo {
 
     fn pointer_motion(&mut self, p: Point<f64, Logical>, time: smithay::backend::input::InputTime) {
         self.last_input = Instant::now();
-        let size = self.output.current_mode().unwrap().size;
+        let size = self.screen();
         let p: Point<f64, Logical> = (p.x.clamp(0.0, size.w as f64 - 1.0), p.y.clamp(0.0, size.h as f64 - 1.0)).into();
         self.pos = p;
         self.cursor_seen = true;
@@ -596,16 +598,20 @@ impl Demo {
     fn title_bar(&mut self, i: usize) -> MemoryRenderBuffer {
         let focused = Some(i) == self.top();
         let hovered = self.button_at(self.pos).filter(|h| h.0 == i).map(|h| h.1);
+        let factor = self.scale();
+        let palette = self.palette;
         let w = &mut self.windows[i];
-        let key = (w.frame.size.w, focused, hovered);
+        let key = (w.frame.size.w, focused, hovered, factor.to_bits());
         if let Some((b, k)) = &w.bar {
             if *k == key { return b.clone(); }
         }
-        let (width, height) = (key.0, TITLE);
-        let border = col(if focused { ACCENT } else { SURFACE });
-        let fill = col(SURFACE);
-        let dot = col(MUTED);
-        let mut px = vec![0u8; (width * height * 4) as usize];
+        let width = key.0;
+        let k_ = factor as f32;
+        let (px_w, px_h) = ((width as f64 * factor).round() as i32, (TITLE as f64 * factor).round() as i32);
+        let border = col(if focused { palette.accent } else { palette.surface });
+        let fill = col(palette.surface);
+        let dot = col(palette.muted);
+        let mut px = vec![0u8; (px_w * px_h * 4) as usize];
         // Coverage of a rounded-top rectangle inset by `inset`, with a 1px soft edge.
         let cover = |x: f32, y: f32, inset: f32| -> f32 {
             let r = (RADIUS as f32 - inset).max(0.0);
@@ -616,9 +622,9 @@ impl Demo {
             if y > y0 + r { return ((edge + 0.5).clamp(0.0, 1.0)).min(1.0); }
             (r - d + 0.5).clamp(0.0, 1.0).min((edge + 0.5).clamp(0.0, 1.0))
         };
-        for y in 0..height {
-            for x in 0..width {
-                let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+        for y in 0..px_h {
+            for x in 0..px_w {
+                let (fx, fy) = ((x as f32 + 0.5) / k_, (y as f32 + 0.5) / k_);
                 let outer = cover(fx, fy, 0.0);
                 let inner = cover(fx, fy, BORDER as f32);
                 let mut c = [0.0f32; 3];
@@ -628,7 +634,7 @@ impl Demo {
                     let (dx, dy) = (fx - button_centre(width, n), fy - TITLE as f32 / 2.0);
                     if hovered == Some(n) {
                         let disc = (11.5 - dx.hypot(dy)).clamp(0.0, 1.0) * inner;
-                        let under = if n == 0 { col(CLOSE) } else { dot };
+                        let under = if n == 0 { col(palette.danger) } else { dot };
                         let strength = if n == 0 { 1.0 } else { 0.3 };
                         for k in 0..3 { c[k] = c[k] * (1.0 - disc * strength) + under[k] * disc * strength; }
                     }
@@ -645,7 +651,7 @@ impl Demo {
                     for k in 0..3 { c[k] = c[k] * (1.0 - mark) + ink[k] * mark; }
                 }
                 let a = outer;
-                let o = ((y * width + x) * 4) as usize;
+                let o = ((y * px_w + x) * 4) as usize;
                 // Argb8888 little-endian, premultiplied: B G R A.
                 px[o] = (c[2] * 255.0) as u8;
                 px[o + 1] = (c[1] * 255.0) as u8;
@@ -654,7 +660,7 @@ impl Demo {
             }
         }
         let buf = MemoryRenderBuffer::from_slice(
-            &px, smithay::backend::allocator::Fourcc::Argb8888, (width, height), 1, Transform::Normal, None,
+            &px, smithay::backend::allocator::Fourcc::Argb8888, (px_w, px_h), 1, Transform::Normal, None,
         );
         w.bar = Some((buf.clone(), key));
         buf
@@ -662,17 +668,18 @@ impl Demo {
 
     fn elements(&mut self, r: &mut GlesRenderer) -> Vec<Elem<GlesRenderer>> {
         let mut out: Vec<Elem<GlesRenderer>> = Vec::new();
-        let one = Scale::from(1.0);
+        let factor = self.scale();
+        let scale = Scale::from(factor);
         if self.cursor_seen {
             let (buf, hot) = if self.cursor_resize { (self.cursors[1].clone(), 8.0) } else { (self.cursors[0].clone(), 0.0) };
-            let p: Point<f64, Physical> = (self.pos.x - hot, self.pos.y - hot).into();
+            let p: Point<f64, Physical> = ((self.pos.x - hot) * factor, (self.pos.y - hot) * factor).into();
             if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(r, p, &buf, None, None, None, Kind::Cursor) {
                 out.push(Elem::Mem(e));
             }
         }
         if self.locked {
             for l in &self.lock_surfaces {
-                out.extend(render_elements_from_surface_tree(r, l.wl_surface(), (0, 0), 1.0, 1.0, Kind::Unspecified));
+                out.extend(render_elements_from_surface_tree(r, l.wl_surface(), (0, 0), factor, 1.0, Kind::Unspecified));
             }
             return out;
         }
@@ -681,7 +688,7 @@ impl Demo {
             for &layer in wanted {
                 for l in map.layers_on(layer).rev() {
                     let loc = map.layer_geometry(l).unwrap().loc;
-                    out.extend(l.render_elements::<Elem<GlesRenderer>>(r, loc.to_physical_precise_round(1.0), one, 1.0));
+                    out.extend(l.render_elements::<Elem<GlesRenderer>>(r, loc.to_physical_precise_round(factor), scale, 1.0));
                 }
             }
         };
@@ -697,8 +704,8 @@ impl Demo {
             let f = w.frame;
             let cloc: Point<i32, Logical> = (f.loc.x + BORDER, f.loc.y + TITLE).into();
             let origin: Point<i32, Logical> = cloc - w.window.geometry().loc;
-            out.extend(w.window.render_elements::<Elem<GlesRenderer>>(r, origin.to_physical_precise_round(1.0), one, 1.0));
-            let bc = if focused { ACCENT } else { SURFACE };
+            out.extend(w.window.render_elements::<Elem<GlesRenderer>>(r, origin.to_physical_precise_round(factor), scale, 1.0));
+            let bc = if focused { self.palette.accent } else { self.palette.surface };
             let (ch, cw) = (f.size.h - TITLE, f.size.w);
             let sides = [
                 ((BORDER, ch), (f.loc.x, f.loc.y + TITLE)),
@@ -707,11 +714,15 @@ impl Demo {
             ];
             for (k, (size, pos)) in sides.into_iter().enumerate() {
                 w.sides[k].update(size, col(bc));
-                let p: Point<i32, Physical> = Point::from(pos);
-                out.push(Elem::Solid(SolidColorRenderElement::from_buffer(&w.sides[k], p, one, 1.0, Kind::Unspecified)));
+                let p: Point<i32, Physical> = Point::<i32, Logical>::from(pos).to_f64().to_physical(factor).to_i32_round();
+                out.push(Elem::Solid(SolidColorRenderElement::from_buffer(&w.sides[k], p, scale, 1.0, Kind::Unspecified)));
             }
-            let p: Point<f64, Physical> = (f.loc.x as f64, f.loc.y as f64).into();
-            if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(r, p, &bar, None, None, None, Kind::Unspecified) {
+            let p: Point<f64, Physical> = f.loc.to_f64().to_physical(factor);
+            // Drawn in screen pixels, shown at its logical size.
+            let shown = Some((f.size.w, TITLE).into());
+            let pixels = ((f.size.w as f64 * factor).round(), (TITLE as f64 * factor).round());
+            let whole = Some(Rectangle::from_size(pixels.into()));
+            if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(r, p, &bar, None, whole, shown, Kind::Unspecified) {
                 out.push(Elem::Mem(e));
             }
         }
@@ -953,7 +964,7 @@ impl SessionLockHandler for Demo {
         self.focus_top();
     }
     fn new_surface(&mut self, surface: LockSurface, _: WlOutput) {
-        let size = self.output.current_mode().unwrap().size;
+        let size = self.screen();
         surface.with_pending_state(|s| s.size = Some((size.w as u32, size.h as u32).into()));
         surface.send_configure();
         self.lock_surfaces.push(surface);
@@ -1101,6 +1112,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         next_id: 1,
         watchers: vec![],
         published: String::new(),
+        palette: Default::default(),
+        theme_read: None,
         grab: None,
         log_ptr: std::env::var_os("KIT_LOG_POINTER").is_some(),
         idle_limit: match std::env::var("KIT_IDLE_LOCK_SECS").ok().and_then(|v| v.parse().ok()) {
@@ -1117,6 +1130,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _ = (&state.deco_state, &state.socket, PopupKind::Xdg as fn(_) -> _);
 
     IdleInhibitManagerState::new::<Demo>(&dh);
+    smithay::wayland::viewporter::ViewporterState::new::<Demo>(&dh);
+    smithay::wayland::fractional_scale::FractionalScaleManagerState::new::<Demo>(&dh);
     let handle = event_loop.handle();
     // `kit lock` talks to us here. The folder is private to the user.
     if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
@@ -1152,6 +1167,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mode = OutMode { size: backend.window_size(), refresh: 60_000 };
         output.change_current_state(Some(mode), Some(Transform::Flipped180), None, Some((0, 0).into()));
         output.set_preferred(mode);
+        state.restore_scale(1.0);
         let mut tracker = OutputDamageTracker::from_output(&output);
         handle.insert_source(winit_source, move |event, _, s| match event {
             WinitEvent::Resized { size, .. } => {
@@ -1159,7 +1175,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 s.layout();
             }
             WinitEvent::Input(InputEvent::PointerMotionAbsolute { event }) => {
-                let sz = s.output.current_mode().unwrap().size;
+                let sz = s.screen();
                 s.pointer_motion((event.x_transformed(sz.w), event.y_transformed(sz.h)).into(), Event::time(&event));
             }
             WinitEvent::Input(InputEvent::PointerAxis { event }) => s.pointer_axis::<WinitInput>(event),

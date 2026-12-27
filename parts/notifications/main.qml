@@ -20,12 +20,13 @@ Scope {
 
     PanelWindow {
         visible: server.trackedNotifications.values.length > 0
+        // Bottom right, clear of the bar and of window buttons.
         anchors {
-            top: true
+            bottom: true
             right: true
         }
         margins {
-            top: Theme.space
+            bottom: Theme.space
             right: Theme.space
         }
         implicitWidth: 360
@@ -98,6 +99,7 @@ Scope {
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
                             color: Theme.text
+                            font.family: Theme.font
                             font.pixelSize: Theme.fontSize
                             font.bold: true
                         }
@@ -111,6 +113,7 @@ Scope {
                             maximumLineCount: 4
                             elide: Text.ElideRight
                             color: Theme.muted
+                            font.family: Theme.font
                             font.pixelSize: Theme.fontSize
                         }
                         Text {
@@ -121,6 +124,7 @@ Scope {
                             elide: Text.ElideRight
                             color: Theme.muted
                             opacity: 0.7
+                            font.family: Theme.font
                             font.pixelSize: Theme.smallFontSize
                         }
                         Row {
@@ -140,6 +144,7 @@ Scope {
                                         anchors.centerIn: parent
                                         text: button.modelData.text
                                         color: Theme.text
+                                        font.family: Theme.font
                                         font.pixelSize: Theme.smallFontSize
                                     }
                                     MouseArea {

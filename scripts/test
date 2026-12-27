@@ -1,11 +1,44 @@
 #!/usr/bin/env bash
 # Every test: the Rust checks, then end-to-end tests of the whole desktop on an invisible screen.
 # Needs uv, wayfire, grim, ImageMagick and what the README lists for building.
-# Arguments go to pytest, such as `scripts/test -k lock`.
+# `scripts/test --changed` runs only the scenarios your uncommitted changes can affect; the Rust
+# checks always run. Other arguments go to pytest, such as `scripts/test -k lock`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+# The scenario files that cover one changed file; "all" when it is shared or unknown.
+covers() {
+  case $1 in
+    *.md | LICENSE) ;;
+    parts/lock/*) echo lock ;;
+    parts/status/* | parts/controls/*) echo controls ;;
+    parts/menu/* | parts/notifications/* | parts/workspaces/*) echo desktop ;;
+    parts/settings/*) echo settings controls live ;;
+    parts/wallpaper/*) echo settings live ;;
+    parts/calendar/*) echo scale ;;
+    tests/e2e/test_*.py) basename "$1" .py | cut -c6- ;;
+    tests/e2e/features/*) basename "$1" .feature ;;
+    *) echo all ;;
+  esac
+}
+
+files=(tests/e2e)
+if [ "${1:-}" = --changed ]; then
+  shift
+  areas=$({ git diff --name-only HEAD && git ls-files --others --exclude-standard; } |
+    while IFS= read -r file; do covers "$file"; done | tr ' ' '\n' | sort -u)
+  if ! grep -qx all <<<"$areas"; then
+    files=()
+    for area in $areas; do
+      [ ! -f "tests/e2e/test_$area.py" ] || files+=("tests/e2e/test_$area.py")
+    done
+  fi
+  echo "scenarios to run: ${files[*]:-none, nothing changed that they cover}"
+fi
+
 scripts/check
+[ ${#files[@]} -gt 0 ] || exit 0
 cargo build --locked -q --manifest-path compositor/Cargo.toml
 uv venv -q --allow-existing .venv
 uv pip sync -q --python .venv tests/e2e/requirements.txt
-PYTHONDONTWRITEBYTECODE=1 .venv/bin/pytest tests/e2e -p no:cacheprovider "$@"
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/pytest "${files[@]}" -p no:cacheprovider "$@"

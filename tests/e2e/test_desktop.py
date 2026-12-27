@@ -4,7 +4,7 @@ from pytest_bdd import given, parsers, scenarios, then, when
 scenarios("features/desktop.feature")
 
 MIDDLE = "600x300+340+200"
-TOP_RIGHT = "360x120+910+44"
+CORNER = "360x120+910+670"
 
 
 @given("a running desktop", target_fixture="empty")
@@ -54,6 +54,36 @@ def notify(desktop):
     desktop.kit("spawn", "notify-send", "Build finished", "All tests passed")
 
 
-@then("it shows at the top right")
+@then("it shows at the bottom right")
 def shown(desktop, empty):
-    wait("the notification", lambda: desktop.difference(empty, desktop.screenshot(), TOP_RIGHT) > 10000)
+    wait("the notification", lambda: desktop.difference(empty, desktop.screenshot(), CORNER) > 10000)
+
+
+def frames(desktop):
+    """Where the compositor has put the window, each time it moved: (x, y) in logical pixels."""
+    lines = [line for line in desktop.text().splitlines() if "window at " in line]
+    return [tuple(int(n) for n in line.split("window at ")[1].split()[0].split(",")) for line in lines]
+
+
+@given(parsers.parse("a desktop with a window open at {percent:d} percent"), target_fixture="window")
+def window_at(desktop, percent):
+    factor = percent / 100
+    desktop.kit("scale", str(factor))
+    desktop.press("KEY_LEFTALT", "KEY_ENTER")
+    wait("the window", lambda: frames(desktop))
+    wait("the window to draw", desktop.settled)
+    x, y = frames(desktop)[-1]
+    # The middle of its title bar, in screen pixels.
+    return {"title": (640, int((y + 14) * factor))}
+
+
+@when("I drag the window to the top of the screen")
+def drag_up(desktop, window):
+    desktop.drag(window["title"], (640, 3))
+
+
+@then("it stops below the bar")
+def below(desktop):
+    wait("the drag to end", lambda: desktop.logged("grab end"))
+    # The bar is 36 logical pixels tall at any scale.
+    assert frames(desktop)[-1][1] == 36, frames(desktop)

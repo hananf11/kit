@@ -52,7 +52,7 @@ if "$kit" set wallpaper picture "$tmp/broken.png"; then fail "a broken wallpaper
 
 # Colours picked from the wallpaper follow it when it changes.
 "$kit" theme set wallpaper || fail "the wallpaper theme was refused"
-before=$(cat "$XDG_DATA_HOME/kit/live.json" | grep -o '"theme":{[^}]*}')
+before=$(grep -o '"theme":{[^}]*}' "$XDG_DATA_HOME/kit/live.json")
 magick -size 64x64 'xc:#1e3cdc' "$tmp/blue.png"
 "$kit" set wallpaper picture "$tmp/blue.png" || fail "a blue wallpaper was refused"
 [ "$(grep -o '"theme":{[^}]*}' "$XDG_DATA_HOME/kit/live.json")" != "$before" ] || fail "the theme did not follow the wallpaper"

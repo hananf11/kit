@@ -38,6 +38,15 @@ pub const BUILTINS: &[(&str, &[File])] = &[
         ],
     ),
     (
+        "font",
+        &[
+            ("part.toml", include_bytes!("../parts/font/part.toml")),
+            ("Atkinson.ttf", include_bytes!("../parts/font/Atkinson.ttf")),
+            ("CHANGES.md", include_bytes!("../parts/font/CHANGES.md")),
+            ("LICENSE", include_bytes!("../parts/font/LICENSE")),
+        ],
+    ),
+    (
         "icons",
         &[
             ("part.toml", include_bytes!("../parts/icons/part.toml")),
@@ -86,6 +95,12 @@ pub const BUILTINS: &[(&str, &[File])] = &[
             ("part.toml", include_bytes!("../parts/settings/part.toml")),
             ("main.qml", include_bytes!("../parts/settings/main.qml")),
             ("qmldir", include_bytes!("../parts/settings/qmldir")),
+            (
+                "Pictures.qml",
+                include_bytes!("../parts/settings/Pictures.qml"),
+            ),
+            ("Choice.qml", include_bytes!("../parts/settings/Choice.qml")),
+            ("Toggle.qml", include_bytes!("../parts/settings/Toggle.qml")),
             (
                 "Thumbnail.qml",
                 include_bytes!("../parts/settings/Thumbnail.qml"),

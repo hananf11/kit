@@ -135,6 +135,7 @@ Column {
         wrapMode: Text.Wrap
         text: !root.available ? "NetworkManager is not answering." : !root.enabled_ ? "Wi-Fi is off." : "No networks found yet."
         color: Theme.muted
+        font.family: Theme.font
         font.pixelSize: Theme.fontSize
     }
     Repeater {
@@ -168,6 +169,7 @@ Column {
                     text: entry.name
                     textFormat: Text.PlainText
                     color: Theme.text
+                    font.family: Theme.font
                     font.pixelSize: Theme.fontSize
                 }
                 Text {
@@ -177,6 +179,7 @@ Column {
                     text: root.joining === entry.name ? "Connecting\u2026" : entry.name === root.connected ? "Connected"
                         : entry.modelData.secured ? "Password" : "Open"
                     color: Theme.muted
+                    font.family: Theme.font
                     font.pixelSize: Theme.smallFontSize
                 }
                 MouseArea {
@@ -200,6 +203,7 @@ Column {
                     verticalAlignment: TextInput.AlignVCenter
                     echoMode: TextInput.Password
                     color: Theme.text
+                    font.family: Theme.font
                     font.pixelSize: Theme.fontSize
                     onVisibleChanged: if (visible)
                         forceActiveFocus()
@@ -214,6 +218,7 @@ Column {
                     visible: password.text === ""
                     text: "Type the password, then press Enter"
                     color: Theme.muted
+                    font.family: Theme.font
                     font.pixelSize: Theme.fontSize
                 }
             }
@@ -221,6 +226,7 @@ Column {
                 visible: root.failed === entry.name
                 text: "Could not connect. Check the password and try again."
                 color: Theme.danger
+                font.family: Theme.font
                 font.pixelSize: Theme.smallFontSize
             }
         }

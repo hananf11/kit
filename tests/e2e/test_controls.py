@@ -67,3 +67,22 @@ def join(desktop, name):
 def joined(desktop):
     wait("the password", lambda: desktop.asked("password on stdin: secret"), 15)
     assert not desktop.asked("connect Cafe Kit secret")
+
+
+# The volume slider's track, and the colour of its filled part.
+TRACK, FILL = "170x8+1038+96", "#F6B76B"
+
+
+@when("I click the speaker")
+def speaker(desktop):
+    desktop.click(1016, SLIDERS["volume"])
+
+
+@then("the volume slider is empty")
+def empty(desktop):
+    wait("an empty slider", lambda: desktop.pixels(FILL, TRACK) == 0, 10)
+
+
+@then("the volume slider shows the level again")
+def level(desktop):
+    wait("the level", lambda: desktop.pixels(FILL, TRACK) > 200, 10)

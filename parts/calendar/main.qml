@@ -29,6 +29,7 @@ Rectangle {
         id: label
         anchors.centerIn: parent
         color: Theme.text
+        font.family: Theme.font
         font.pixelSize: Theme.fontSize
         text: Qt.formatDateTime(time.date, clock.settings["clock"] === "12-hour"
             ? "ddd d MMM  ·  h:mm AP" : "ddd d MMM  ·  HH:mm")
@@ -68,6 +69,7 @@ Rectangle {
             anchors.centerIn: parent
             color: Theme.text
             opacity: button.available ? 1 : 0.4
+            font.family: Theme.font
             font.pixelSize: Theme.fontSize
         }
         MouseArea {
@@ -112,11 +114,13 @@ Rectangle {
                     bottomPadding: Theme.space
                     Text {
                         color: Theme.muted
+                        font.family: Theme.font
                         font.pixelSize: Theme.fontSize
                         text: Qt.formatDate(time.date, "dddd")
                     }
                     Text {
                         color: Theme.text
+                        font.family: Theme.font
                         font.pixelSize: Theme.fontSize * 2
                         font.weight: Font.Bold
                         text: Qt.formatDate(time.date, "d MMMM")
@@ -138,6 +142,7 @@ Rectangle {
                         anchors.leftMargin: Theme.space
                         anchors.verticalCenter: parent.verticalCenter
                         color: Theme.text
+                        font.family: Theme.font
                         font.pixelSize: Theme.fontSize
                         font.bold: true
                         text: Qt.formatDate(clock.shown, "MMMM yyyy")
@@ -180,6 +185,7 @@ Rectangle {
                             required property string shortName
                             text: shortName
                             color: Theme.muted
+                            font.family: Theme.font
                             font.pixelSize: Theme.smallFontSize
                             horizontalAlignment: Text.AlignHCenter
                         }
@@ -198,6 +204,7 @@ Rectangle {
                             text: weekNumber
                             color: Theme.muted
                             opacity: 0.6
+                            font.family: Theme.font
                             font.pixelSize: Theme.smallFontSize
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
@@ -230,6 +237,7 @@ Rectangle {
                                 text: day.model.day
                                 color: day.model.today && day.inMonth ? Theme.background
                                     : day.model.date.getDay() % 6 === 0 ? Theme.muted : Theme.text
+                                font.family: Theme.font
                                 font.pixelSize: Theme.fontSize
                                 font.bold: day.model.today && day.inMonth
                                 opacity: day.inMonth ? 1 : 0.3

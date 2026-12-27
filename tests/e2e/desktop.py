@@ -99,7 +99,7 @@ class Desktop:
         self.env = {
             "HOME": str(self.home),
             "XDG_RUNTIME_DIR": str(self.run_dir),
-            "PATH": f"{cargo}/.cargo/bin:/usr/bin:/bin",
+            "PATH": f"{cargo}/.cargo/bin:/usr/bin:/bin:{cargo}/.local/bin",
             "CARGO_HOME": os.environ.get("CARGO_HOME", f"{cargo}/.cargo"),
             "RUSTUP_HOME": os.environ.get("RUSTUP_HOME", f"{cargo}/.rustup"),
             "LANG": "C.UTF-8",
@@ -288,6 +288,17 @@ class Desktop:
         for mode in ("press", "release"):
             self._call("stipc/feed_button", {"combo": "BTN_LEFT", "mode": mode})
             time.sleep(0.1)
+
+    def drag(self, start, end):
+        self.move(*start)
+        self._call("stipc/feed_button", {"combo": "BTN_LEFT", "mode": "press"})
+        time.sleep(0.2)
+        for step in range(1, 9):
+            x, y = (a + (b - a) * step // 8 for a, b in zip(start, end))
+            self._call("stipc/move_cursor", {"x": x, "y": y})
+            time.sleep(0.05)
+        self._call("stipc/feed_button", {"combo": "BTN_LEFT", "mode": "release"})
+        time.sleep(0.3)
 
     def scroll(self, notches):
         """Turns a mouse wheel where the pointer is; positive scrolls down."""

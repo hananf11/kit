@@ -1,0 +1,4 @@
+version = "0.1.0"
+purpose = "Atkinson Hyperlegible Next, the font Kit draws with. OFL licence."
+provides = "library"
+access = []

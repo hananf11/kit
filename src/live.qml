@@ -20,6 +20,11 @@ Singleton {
         return Object.assign({}, defaults, own);
     }
 
+    // Kit's own font; a theme may name an installed one instead.
+    FontLoader {
+        source: "file://" + Quickshell.shellDir + "/parts/font/Atkinson.ttf"
+    }
+
     FileView {
         path: root.path
         blockLoading: true

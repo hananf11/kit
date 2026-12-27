@@ -19,6 +19,7 @@ scripts/try
 | Alt+1 to Alt+9 | switch workspace (Alt+Shift moves the window) |
 | Alt+PageUp, Alt+PageDown | previous, next workspace |
 | Alt+Tab | next window |
+| `kit scale 1.5`, or Settings → Display | display scale |
 | Alt+Enter | terminal |
 | Alt+Q | close the window |
 | Alt+Left, Alt+Right | snap |
@@ -34,7 +35,7 @@ It also locks after five minutes without input, unless an app asks to stay awake
 
 ## Tests
 
-`scripts/test` runs the Rust checks, then end-to-end tests that drive the whole desktop on an invisible screen (needs `uv wayfire grim ImageMagick`). What Kit promises is written as scenarios in `tests/e2e/features/`; a failure saves a screenshot and logs under `target/test/`. Older window and lock checks in `compositor/test.sh` and `compositor/idle-test.sh` are still to be moved over.
+`scripts/test --changed` runs only what your uncommitted changes affect. `scripts/test` runs the Rust checks, then end-to-end tests that drive the whole desktop on an invisible screen (needs `uv wayfire grim ImageMagick`). What Kit promises is written as scenarios in `tests/e2e/features/`; a failure saves a screenshot and logs under `target/test/`. Older window and lock checks in `compositor/test.sh` and `compositor/idle-test.sh` are still to be moved over.
 
 ## Use
 
@@ -124,7 +125,7 @@ A scan with no findings is not proof that code is harmless.
 - The agent has no shell and can write only the draft, but it has network access, inherits your environment variables, and can read Pi's config (including credentials) and files outside your home directory. Read the diff before applying.
 - One update per part and per release. Updates that depend on each other, and parts added by a newer release, are not handled yet.
 - No maximise or fullscreen, and no notification history.
-- No tap-to-click or display scaling.
+- No tap-to-click.
 - Brightness, sound and Wi-Fi need `brightnessctl`, `pactl` and `nmcli`; there are no Bluetooth or power controls.
 - On a real screen: one screen only, no sign-in entry, and no lock on suspend or lid close.
 - Kit's compositor has no `kit safe` shortcut yet, and X11 apps do not run.

@@ -32,6 +32,8 @@ enum Command {
     Lock,
     /// End the Kit session
     Logout,
+    /// Set the display scale, from 1 to 3, such as 1.5
+    Scale { factor: String },
     /// Open or close the action menu
     Menu,
     /// Switch to a workspace, 1 to 9
@@ -148,6 +150,7 @@ fn in_session(command: &Command) -> Option<Result<()>> {
     Some(match command {
         Command::Lock => run::request(&["lock"]),
         Command::Logout => run::request(&["logout"]),
+        Command::Scale { factor } => run::request(&["scale", factor]),
         Command::Menu => run::request(&["menu"]),
         Command::Watch => run::watch(),
         Command::Workspace { number: n } => number("workspace", u32::from(*n)),
@@ -186,6 +189,7 @@ fn main() -> Result<()> {
         | Command::Options { .. }
         | Command::Lock
         | Command::Logout
+        | Command::Scale { .. }
         | Command::Menu
         | Command::Watch
         | Command::Workspace { .. }

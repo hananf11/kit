@@ -15,7 +15,23 @@ Column {
     property var sinks: []
     property string current: ""
     readonly property string icon: muted || volume === 0 ? "speaker-x" : volume < 0.5 ? "speaker-low" : "speaker-high"
+    // Muted is silent, so it shows as nothing; the level comes back on unmuting.
+    readonly property real shown: muted ? 0 : volume
     visible: available
+
+    function unmute() {
+        if (root.muted) {
+            root.muted = false;
+            root.pactl(["set-sink-mute", "@DEFAULT_SINK@", "0"]);
+        }
+    }
+    function step(up) {
+        // Turning down something already silent must not make it loud.
+        if (root.muted && !up)
+            return;
+        root.unmute();
+        root.pactl(["set-sink-volume", "@DEFAULT_SINK@", up ? "+5%" : "-5%"]);
+    }
 
     function pactl(args) {
         Quickshell.execDetached(["pactl"].concat(args));
@@ -67,8 +83,9 @@ Column {
     Slider {
         width: parent.width
         icon: root.icon
-        value: root.volume
+        value: root.shown
         onMoved: v => {
+            root.unmute();
             root.volume = v;
             root.pactl(["set-sink-volume", "@DEFAULT_SINK@", Math.round(v * 100) + "%"]);
         }
@@ -94,6 +111,7 @@ Column {
                 elide: Text.ElideRight
                 text: row.modelData.description + (row.chosen ? "  (in use)" : "")
                 color: Theme.text
+                font.family: Theme.font
                 font.pixelSize: Theme.fontSize
             }
             MouseArea {

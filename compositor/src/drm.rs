@@ -91,6 +91,12 @@ pub fn start(event_loop: &mut EventLoop<'static, Demo>, state: &mut Demo) -> Res
     let wl_mode = OutMode::from(mode);
     state.output.change_current_state(Some(wl_mode), Some(Transform::Normal), None, Some((0, 0).into()));
     state.output.set_preferred(wl_mode);
+    // A first guess from how dense the screen is; Settings changes it.
+    let dense = connector.size().filter(|mm| mm.0 > 0).map_or(1.0, |mm| {
+        let dpi = f64::from(wl_mode.size.w) * 25.4 / f64::from(mm.0);
+        ((dpi / 170.0 * 4.0).round() / 4.0).clamp(1.0, 3.0)
+    });
+    state.restore_scale(dense);
 
     let render_formats = renderer.egl_context().dmabuf_render_formats().clone();
     let mut manager = Manager::new(
