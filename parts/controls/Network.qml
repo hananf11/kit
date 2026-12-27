@@ -182,8 +182,25 @@ Column {
             }
         }
     }
-    function connectDevice(address) {
-        Quickshell.execDetached(["bluetoothctl", "connect", address]);
+    // Connected devices, by address. A paired device is connected when it is in this list.
+    property var connectedDevices: []
+    Process {
+        id: connectedList
+        command: ["bluetoothctl", "devices", "Connected"]
+        stdout: StdioCollector {
+            onStreamFinished: root.connectedDevices = text.split("\n")
+                .map(line => line.match(/^Device (\S+) /))
+                .filter(m => m !== null)
+                .map(m => m[1])
+        }
+    }
+    function isConnected(address) {
+        return root.connectedDevices.indexOf(address) >= 0;
+    }
+    // A connected device is disconnected; any other is connected.
+    function toggleDevice(address) {
+        const verb = root.isConnected(address) ? "disconnect" : "connect";
+        Quickshell.execDetached(["bluetoothctl", verb, address]);
     }
     Timer {
         interval: 3000
@@ -193,6 +210,7 @@ Column {
         onTriggered: {
             bluetoothState.running = true;
             pairedList.running = true;
+            connectedList.running = true;
         }
     }
     Process {

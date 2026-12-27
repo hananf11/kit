@@ -379,9 +379,9 @@ Row {
                             visible: root.view === ""
                             icon: "bluetooth"
                             label: modelData.name
-                            value: "Connect"
+                            value: network.isConnected(modelData.address) ? "Disconnect" : "Connect"
                             kind: "act"
-                            onPicked: network.connectDevice(modelData.address)
+                            onPicked: network.toggleDevice(modelData.address)
                         }
                     }
                     Repeater {

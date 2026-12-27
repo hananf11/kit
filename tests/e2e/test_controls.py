@@ -355,3 +355,21 @@ def click_headphones(desktop):
 def asked_connect(desktop):
     wait("the connect", lambda: desktop.asked("bluetoothctl connect 41:42:43:44:45:46"), 10)
 
+
+@given("Headphones is connected")
+def headphones_connected(desktop):
+    # The fake reports a device as connected while this marker file exists.
+    desktop.fakes.parent.joinpath(desktop.fakes.name + ".bt-connected").touch()
+
+
+@when("I click the Headphones row once the menu has checked")
+def click_connected_headphones(desktop):
+    # The menu checks which devices are connected every few seconds; let one check run first.
+    time.sleep(4)
+    desktop.click(*HEADPHONES_ROW)
+
+
+@then("Kit asks the Bluetooth tool to disconnect Headphones")
+def asked_disconnect(desktop):
+    wait("the disconnect", lambda: desktop.asked("bluetoothctl disconnect 41:42:43:44:45:46"), 10)
+

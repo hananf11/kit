@@ -10,6 +10,7 @@ case "$*" in
   "power off") touch "$off"; echo "Changing power off succeeded" ;;
   "power on") rm -f "$off"; echo "Changing power on succeeded" ;;
   "devices Paired") echo "Device 41:42:43:44:45:46 Headphones" ;;
+  "devices Connected") if [ -e "$connected" ]; then echo "Device 41:42:43:44:45:46 Headphones"; fi ;;
   "connect 41:42:43:44:45:46") touch "$connected"; echo "Connection successful" ;;
   "disconnect 41:42:43:44:45:46") rm -f "$connected"; echo "Successful disconnected" ;;
 esac

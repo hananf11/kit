@@ -124,3 +124,10 @@ Feature: Controls in the status menu and settings
     Given a desktop with the status menu open
     When I click the Headphones row
     Then Kit asks the Bluetooth tool to connect to Headphones
+
+  Scenario: a connected device is disconnected from the status menu
+    Given a desktop with the status menu open
+    And Headphones is connected
+    When I click the Headphones row once the menu has checked
+    Then Kit asks the Bluetooth tool to disconnect Headphones
+
