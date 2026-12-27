@@ -397,14 +397,19 @@ pub fn set(store: &Store, part: &str, key: &str, text: &str) -> Result<()> {
     let manifest = manifest(store, part)?;
     let setting = find(&manifest, part, key)?;
     let value = parse(setting, text)?;
-    let picture = matches!(setting.kind, Kind::File { .. });
+    // A picture that can be shrunk to a thumbnail is one that can be shown.
+    let readable = matches!(setting.kind, Kind::File { .. })
+        && value.as_str().is_some_and(|path| {
+            let path = PathBuf::from(path);
+            thumbnails(std::iter::once(&path)).first() != Some(&path)
+        });
     let mut values = store.values()?;
     values
         .entry(part.to_owned())
         .or_default()
         .insert(key.to_owned(), value);
-    // Code is test-run first; choosing a file changes no code, so it applies at once.
-    if !picture {
+    // Anything else is test-run first: a readable picture changes no code, so it applies at once.
+    if !readable {
         preview::settings(store, &values)?.ensure_ok()?;
     }
     store.set_values(&values)?;
