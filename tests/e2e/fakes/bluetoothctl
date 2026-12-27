@@ -1,0 +1,10 @@
+#!/bin/sh
+# A Bluetooth adapter that is on or off, kept in a marker file so a switch survives between calls.
+echo "bluetoothctl $*" >>"$KIT_FAKES_LOG"
+off="$KIT_FAKES_LOG.bt-off"
+case "$*" in
+  "show")
+    if [ -e "$off" ]; then echo "Powered: no"; else echo "Powered: yes"; fi ;;
+  "power off") touch "$off"; echo "Changing power off succeeded" ;;
+  "power on") rm -f "$off"; echo "Changing power on succeeded" ;;
+esac

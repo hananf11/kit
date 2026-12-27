@@ -9,7 +9,7 @@ scenarios("features/controls.feature")
 
 # Rows of the status menu on the 1280x800 test screen.
 SLIDERS = {"brightness": 63, "volume": 99}
-SETTINGS, POWER, SLEEP = 207, 279, 315
+SETTINGS, POWER, SLEEP = 235, 307, 343
 CHANGES = {
     "set brightness": "brightnessctl -q -c backlight set",
     "set the volume": "pactl set-sink-volume",
@@ -245,7 +245,7 @@ NETWORKS_ROW, CURRENT, DISCONNECT, FORGET, WIFI_SWITCH = (
     (1060, 133),
     (1060, 169),
     (1060, 205),
-    (1240, 96),
+    (1226, 137),
 )
 
 
@@ -326,3 +326,18 @@ def no_wifi_symbol(desktop):
     assert float(brightest) < 0.4, (
         f"a Wi-Fi symbol is drawn on Not connected ({brightest})"
     )
+
+
+# The Bluetooth row sits on the main status menu, under Not connected, with its own switch.
+BLUETOOTH_SWITCH = (1226, 207)
+
+
+@when("I click the Bluetooth switch")
+def click_bluetooth(desktop):
+    desktop.click(*BLUETOOTH_SWITCH)
+
+
+@then("Kit asks the Bluetooth tool to turn the adapter off")
+def asked_bluetooth_off(desktop):
+    wait("the adapter", lambda: desktop.asked("bluetoothctl power off"), 10)
+

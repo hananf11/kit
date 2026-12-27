@@ -94,6 +94,13 @@ Column {
         drop.command = ["nmcli", "connection", "delete", "id", root.wifiName];
         drop.running = true;
     }
+    // Bluetooth's adapter: whether one is there, and whether it is on.
+    property bool hasBluetooth: false
+    property bool bluetoothOn: false
+    function bluetoothPower(on) {
+        root.bluetoothOn = on;
+        Quickshell.execDetached(["bluetoothctl", "power", on ? "on" : "off"]);
+    }
     function power(on) {
         root.enabled_ = on;
         Quickshell.execDetached(["nmcli", "radio", "wifi", on ? "on" : "off"]);
@@ -147,6 +154,25 @@ Column {
             root.joining = "";
             root.refresh();
         }
+    }
+    // `show` says "Powered: yes" or "no", and prints nothing at all when there is no adapter.
+    Process {
+        id: bluetoothState
+        command: ["bluetoothctl", "show"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const powered = text.match(/Powered:\s*(yes|no)/);
+                root.hasBluetooth = powered !== null;
+                root.bluetoothOn = powered !== null && powered[1] === "yes";
+            }
+        }
+    }
+    Timer {
+        interval: 3000
+        running: true
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: bluetoothState.running = true
     }
     Process {
         id: state

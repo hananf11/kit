@@ -338,6 +338,33 @@ Row {
                         // One row each, whatever the control holds; it cannot take over the menu.
                         Column {
                             id: quick
+                    // Bluetooth's power, as a switch in the same row style as Wi-Fi's entry.
+                    Item {
+                        visible: root.view === "" && network.hasBluetooth
+                        width: parent.width
+                        height: 36
+                        Image {
+                            x: Theme.space
+                            anchors.verticalCenter: parent.verticalCenter
+                            sourceSize: Qt.size(18, 18)
+                            source: Icons.url(network.bluetoothOn ? "bluetooth" : "bluetooth-slash", Theme.text)
+                        }
+                        Text {
+                            x: Theme.space * 4
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Bluetooth"
+                            color: Theme.text
+                            font.family: Theme.font
+                            font.pixelSize: Theme.fontSize
+                        }
+                        Toggle {
+                            anchors.right: parent.right
+                            anchors.rightMargin: Theme.space * 1.5
+                            anchors.verticalCenter: parent.verticalCenter
+                            checked: network.bluetoothOn
+                            onToggled: network.bluetoothPower(!network.bluetoothOn)
+                        }
+                    }
                             required property url modelData
                             readonly property var item: held.item
                             readonly property bool open: root.section === String(modelData)

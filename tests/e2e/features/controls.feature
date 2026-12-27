@@ -114,3 +114,8 @@ Feature: Controls in the status menu and settings
     Given a desktop with the status menu open
     When I turn the menu to the networks page
     Then the Wi-Fi row says not connected without a Wi-Fi symbol
+
+  Scenario: Bluetooth is turned off with a switch
+    Given a desktop with the status menu open
+    When I click the Bluetooth switch
+    Then Kit asks the Bluetooth tool to turn the adapter off
