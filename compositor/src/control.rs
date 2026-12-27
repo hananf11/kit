@@ -18,7 +18,11 @@ pub const WORKSPACES: usize = 9;
 impl Demo {
     /// The focused window: the highest one on the current workspace.
     pub(crate) fn top(&self) -> Option<usize> {
-        self.windows.iter().rposition(|w| w.workspace == self.workspace)
+        self.windows.iter().rposition(|w| self.visible(w))
+    }
+
+    pub(crate) fn visible(&self, window: &crate::Win) -> bool {
+        window.workspace == self.workspace && !window.minimised
     }
 
     pub(crate) fn switch_workspace(&mut self, to: usize) {
@@ -43,7 +47,8 @@ impl Demo {
     /// Shows a window wherever it is.
     fn focus_window(&mut self, id: u32) {
         if let Some(i) = self.windows.iter().position(|w| w.id == id) {
-            let window = self.windows.remove(i);
+            let mut window = self.windows.remove(i);
+            window.minimised = false;
             self.workspace = window.workspace;
             self.windows.push(window);
             self.layout();

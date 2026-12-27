@@ -12,6 +12,7 @@ Scope {
         model: Quickshell.screens
 
         PanelWindow {
+            id: panel
             required property var modelData
             screen: modelData
             anchors {
@@ -28,7 +29,8 @@ Scope {
                 anchors.fill: parent
                 source: root.settings.picture ?? ""
                 fillMode: Image.PreserveAspectCrop
-                sourceSize.width: width
+                // The screen is known before the window is; its width would load the picture twice.
+                sourceSize.width: panel.modelData.width
                 onStatusChanged: if (status === Image.Error)
                     console.warn("KIT-PART-FAILED wallpaper")
             }

@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../theme/theme.js" as Theme
+import "../icons/icons.js" as Icons
 
 Rectangle {
     id: clock
@@ -48,6 +49,7 @@ Rectangle {
     component Step: Rectangle {
         id: button
         property alias text: caption.text
+        property string icon: ""
         property bool available: true
         signal picked
         width: Math.max(height, caption.implicitWidth + 2 * Theme.space)
@@ -55,13 +57,18 @@ Rectangle {
         radius: height / 2
         color: available && hover.containsMouse ? Theme.surface : "transparent"
 
+        Image {
+            anchors.centerIn: parent
+            visible: button.icon !== ""
+            sourceSize: Qt.size(16, 16)
+            source: button.icon !== "" ? Icons.url(button.icon, Theme.text) : ""
+        }
         Text {
             id: caption
             anchors.centerIn: parent
             color: Theme.text
             opacity: button.available ? 1 : 0.4
-            // The arrows are single thin glyphs, so they are drawn larger than the word.
-            font.pixelSize: text.length === 1 ? Theme.fontSize * 1.6 : Theme.fontSize
+            font.pixelSize: Theme.fontSize
         }
         MouseArea {
             id: hover
@@ -138,7 +145,7 @@ Rectangle {
                     Row {
                         anchors.right: parent.right
                         Step {
-                            text: "‹"
+                            icon: "caret-left"
                             onPicked: clock.offset--
                         }
                         Step {
@@ -147,7 +154,7 @@ Rectangle {
                             onPicked: clock.offset = 0
                         }
                         Step {
-                            text: "›"
+                            icon: "caret-right"
                             onPicked: clock.offset++
                         }
                     }

@@ -10,10 +10,13 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, hash_map::DefaultHasher},
     env, fs,
+    hash::{Hash, Hasher},
     io::Write,
     path::{Path, PathBuf},
+    process::{Command, Stdio},
+    thread,
 };
 
 /// Values the user has changed, by part then key. Everything else uses the manifest's default.
@@ -274,6 +277,64 @@ pub fn list(store: &Store, only: Option<&str>, as_json: bool) -> Result<()> {
     Ok(())
 }
 
+/// A small copy of each picture, made once and kept in the cache. Without ImageMagick, or for a
+/// file it cannot read, the picture itself is used.
+fn thumbnails<'a>(pictures: impl Iterator<Item = &'a PathBuf>) -> Vec<PathBuf> {
+    let pictures: Vec<&PathBuf> = pictures.collect();
+    let cache = env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+        .map(|c| c.join("kit/thumbnails"));
+    let Some(cache) = cache.filter(|c| fs::create_dir_all(c).is_ok()) else {
+        return pictures.into_iter().cloned().collect();
+    };
+    let small = |picture: &Path| -> PathBuf {
+        let mut hash = DefaultHasher::new();
+        picture.hash(&mut hash);
+        fs::metadata(picture)
+            .and_then(|m| m.modified())
+            .ok()
+            .hash(&mut hash);
+        let out = cache.join(format!("{:016x}.jpg", hash.finish()));
+        if out.is_file() {
+            return out;
+        }
+        let made = Command::new("magick")
+            .arg(picture)
+            .args(["-thumbnail", "320x200^", "-quality", "80"])
+            .arg(&out)
+            .env("MAGICK_THREAD_LIMIT", "1")
+            .stderr(Stdio::null())
+            .status();
+        if made.is_ok_and(|s| s.success()) && out.is_file() {
+            out
+        } else {
+            picture.to_path_buf()
+        }
+    };
+    let workers = thread::available_parallelism().map_or(4, std::num::NonZero::get);
+    let chunk = pictures.len().div_ceil(workers).max(1);
+    thread::scope(|scope| {
+        let running: Vec<_> = pictures
+            .chunks(chunk)
+            .map(|some| {
+                (
+                    some,
+                    scope.spawn(|| some.iter().map(|p| small(p)).collect::<Vec<_>>()),
+                )
+            })
+            .collect();
+        running
+            .into_iter()
+            .flat_map(|(some, worker)| {
+                worker
+                    .join()
+                    .unwrap_or_else(|_| some.iter().map(|p| (*p).clone()).collect())
+            })
+            .collect()
+    })
+}
+
 /// Lists what a file, choice or bool setting can be set to.
 pub fn options(store: &Store, part: &str, key: &str, as_json: bool) -> Result<()> {
     let manifest = manifest(store, part)?;
@@ -289,7 +350,8 @@ pub fn options(store: &Store, part: &str, key: &str, as_json: bool) -> Result<()
             if as_json {
                 let items: Vec<Value> = files
                     .iter()
-                    .map(|(name, path)| json!({ "name": name, "path": path }))
+                    .zip(thumbnails(files.values()))
+                    .map(|((name, path), small)| json!({ "name": name, "path": path, "thumbnail": small }))
                     .collect();
                 writeln!(std::io::stdout().lock(), "{}", Value::from(items))?;
                 return Ok(());
@@ -333,13 +395,18 @@ fn parse(setting: &Setting, text: &str) -> Result<Value> {
 /// Changes a setting, only if the shell still loads with it.
 pub fn set(store: &Store, part: &str, key: &str, text: &str) -> Result<()> {
     let manifest = manifest(store, part)?;
-    let value = parse(find(&manifest, part, key)?, text)?;
+    let setting = find(&manifest, part, key)?;
+    let value = parse(setting, text)?;
+    let picture = matches!(setting.kind, Kind::File { .. });
     let mut values = store.values()?;
     values
         .entry(part.to_owned())
         .or_default()
         .insert(key.to_owned(), value);
-    preview::settings(store, &values)?.ensure_ok()?;
+    // Code is test-run first; choosing a file changes no code, so it applies at once.
+    if !picture {
+        preview::settings(store, &values)?.ensure_ok()?;
+    }
     store.set_values(&values)?;
     println!("{part} {key} set to {text}");
     Ok(())

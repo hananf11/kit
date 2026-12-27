@@ -1,0 +1,4 @@
+version = "0.1.0"
+purpose = "The icons Kit's own parts draw, in the theme's colours. From Phosphor (MIT)."
+provides = "library"
+access = []

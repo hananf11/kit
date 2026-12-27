@@ -4,6 +4,7 @@ import Quickshell.Wayland
 import Quickshell.Widgets
 import QtQuick
 import "../theme/theme.js" as Theme
+import "../icons/icons.js" as Icons
 
 Scope {
     id: root
@@ -79,13 +80,14 @@ Scope {
                         x: Theme.space * 1.5
                         y: Theme.space * 1.5
                         implicitSize: 32
-                        visible: source.toString() !== ""
-                        source: card.modelData.image !== "" ? card.modelData.image
+                        readonly property string own: card.modelData.image !== "" ? card.modelData.image
                             : Quickshell.iconPath(card.modelData.appIcon, true)
+                        source: own !== "" ? own
+                            : Icons.url("bell", card.urgent ? Theme.danger : Theme.muted)
                     }
                     Column {
                         id: text
-                        x: icon.visible ? icon.x + icon.width + Theme.space * 1.5 : Theme.space * 1.5
+                        x: icon.x + icon.width + Theme.space * 1.5
                         y: Theme.space * 1.5
                         width: parent.width - x - Theme.space * 1.5
                         spacing: 4

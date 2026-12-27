@@ -6,6 +6,7 @@ import Quickshell.Services.UPower
 import Quickshell.Widgets
 import QtQuick
 import "../theme/theme.js" as Theme
+import "../icons/icons.js" as Icons
 
 Row {
     id: root
@@ -50,6 +51,24 @@ Row {
     readonly property string batteryText: !hasBattery ? ""
         : Math.round(battery.percentage * 100) + "%" + (battery.state === UPowerDeviceState.Charging ? " charging" : "")
 
+    readonly property string soundIcon: !hasSound || sink.audio.muted || sink.audio.volume === 0 ? "speaker-x"
+        : sink.audio.volume < 0.5 ? "speaker-low" : "speaker-high"
+    readonly property string batteryIcon: !hasBattery ? "battery-full"
+        : battery.state === UPowerDeviceState.Charging ? "battery-charging"
+        : battery.percentage > 0.85 ? "battery-full" : battery.percentage > 0.55 ? "battery-high"
+        : battery.percentage > 0.25 ? "battery-medium" : "battery-low"
+    readonly property string networkIcon: network === "Wired" ? "plugs-connected" : "wifi-high"
+
+    component Icon: Image {
+        property string name
+        property color tint: Theme.text
+        property int size: 18
+        width: size
+        height: size
+        sourceSize: Qt.size(size, size)
+        source: Icons.url(name, tint)
+    }
+
     // Icons that running apps put in the tray.
     Repeater {
         model: SystemTray.items
@@ -91,20 +110,33 @@ Row {
             id: readings
             anchors.centerIn: parent
             spacing: Theme.space * 1.5
-            Repeater {
-                model: [root.network, root.volumeText === "" ? "" : "Vol " + root.volumeText,
-                    root.batteryText === "" ? "" : "Bat " + root.batteryText].filter(t => t !== "")
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.network !== ""
+                name: root.networkIcon
+            }
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.hasSound
+                name: root.soundIcon
+            }
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.hasBattery
+                spacing: 4
+                Icon {
+                    name: root.batteryIcon
+                }
                 Text {
-                    required property string modelData
-                    text: modelData
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.hasBattery ? Math.round(root.battery.percentage * 100) + "%" : ""
                     color: Theme.text
                     font.pixelSize: Theme.smallFontSize
                 }
             }
-            Text {
-                text: "\u23fb"
-                color: Theme.text
-                font.pixelSize: Theme.fontSize
+            Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                name: "power"
             }
         }
         MouseArea {
@@ -123,14 +155,20 @@ Row {
         id: entry
         property alias label: name.text
         property string value: ""
+        property alias icon: mark.name
         signal picked
         width: parent.width
         height: 36
         radius: Theme.radius
         color: hover.containsMouse ? Theme.surface : "transparent"
+        Icon {
+            id: mark
+            x: Theme.space * 1.5
+            anchors.verticalCenter: parent.verticalCenter
+        }
         Text {
             id: name
-            x: Theme.space * 1.5
+            x: mark.x + mark.width + Theme.space * 1.5
             anchors.verticalCenter: parent.verticalCenter
             color: Theme.text
             font.pixelSize: Theme.fontSize
@@ -179,6 +217,7 @@ Row {
                 Entry {
                     visible: root.hasSound
                     label: "Sound"
+                    icon: root.soundIcon
                     value: root.volumeText + " \u00b7 click to " + (root.hasSound && root.sink.audio.muted ? "unmute" : "mute")
                     onPicked: root.sink.audio.muted = !root.sink.audio.muted
                 }
@@ -215,15 +254,18 @@ Row {
                 Entry {
                     visible: root.network !== ""
                     label: "Network"
+                    icon: root.networkIcon
                     value: root.network
                 }
                 Entry {
                     visible: root.hasBattery
                     label: "Battery"
+                    icon: root.batteryIcon
                     value: root.batteryText
                 }
                 Entry {
                     label: "Settings"
+                    icon: "gear"
                     onPicked: {
                         popup.visible = false;
                         Quickshell.execDetached([root.kit, "spawn", root.kit, "open", "settings"]);
@@ -231,6 +273,7 @@ Row {
                 }
                 Entry {
                     label: "Lock screen"
+                    icon: "lock"
                     onPicked: {
                         popup.visible = false;
                         Quickshell.execDetached([root.kit, "lock"]);

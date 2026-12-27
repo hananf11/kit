@@ -96,6 +96,13 @@ const TITLE: i32 = 28;
 const BORDER: i32 = 2;
 const RADIUS: i32 = 12;
 
+const CLOSE: u32 = 0xe57373;
+
+/// Where title-bar button `n` sits across a window `width` wide; 0 is the rightmost.
+fn button_centre(width: i32, n: usize) -> f32 {
+    (width - 20 - 28 * n as i32) as f32
+}
+
 fn col(c: u32) -> [f32; 4] {
     let f = |s: u32| ((c >> s) & 0xff) as f32 / 255.0;
     [f(16), f(8), f(0), 1.0]
@@ -109,7 +116,7 @@ render_elements! {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Place { Center, Left, Right, Free }
+enum Place { Center, Left, Right, Free, Max }
 
 #[derive(Clone, Copy, PartialEq)]
 enum Zone { Client, Title, Edge { l: bool, r: bool, b: bool } }
@@ -154,13 +161,16 @@ enum Action { SnapLeft, SnapRight, Spawn, Close, Lock, Settings, Quit, Menu, Cyc
 
 struct Win {
     id: u32,
+    minimised: bool,
+    /// Where to go back to from maximised.
+    restore: Option<(Place, Rectangle<i32, Logical>)>,
     workspace: usize,
     window: Window,
     place: Place,
     foreign: ForeignToplevelHandle,
     frame: Rectangle<i32, Logical>,
     logged: Rectangle<i32, Logical>,
-    bar: Option<(MemoryRenderBuffer, (i32, bool))>,
+    bar: Option<(MemoryRenderBuffer, (i32, bool, Option<usize>))>,
     sides: [SolidColorBuffer; 3],
 }
 
@@ -269,6 +279,7 @@ impl Demo {
                     let (fw, fh) = (z.size.w * 55 / 100, z.size.h * 65 / 100);
                     (z.loc.x + (z.size.w - fw) / 2, z.loc.y + (z.size.h - fh) / 2, fw, fh)
                 }
+                Place::Max => (z.loc.x, z.loc.y, z.size.w, z.size.h),
                 Place::Left => (z.loc.x, z.loc.y, z.size.w / 2, z.size.h),
                 Place::Right => (z.loc.x + z.size.w / 2, z.loc.y, z.size.w - z.size.w / 2, z.size.h),
                 Place::Free => (w.frame.loc.x, w.frame.loc.y, w.frame.size.w, w.frame.size.h),
@@ -350,7 +361,7 @@ impl Demo {
     }
 
     fn hit(&self, p: Point<f64, Logical>) -> Option<usize> {
-        (0..self.windows.len()).rev().filter(|&i| self.windows[i].workspace == self.workspace).find(|&i| {
+        (0..self.windows.len()).rev().filter(|&i| self.visible(&self.windows[i])).find(|&i| {
             let f = self.windows[i].frame;
             p.x >= f.loc.x as f64 && p.y >= f.loc.y as f64 && p.x < (f.loc.x + f.size.w) as f64 && p.y < (f.loc.y + f.size.h) as f64
         })
@@ -418,7 +429,7 @@ impl Demo {
             return self.lock_surfaces.last().map(|l| (l.wl_surface().clone(), (0.0, 0.0).into()));
         }
         if let Some(f) = self.layer_focus(p) { return Some(f); }
-        for w in self.windows.iter().rev().filter(|w| w.workspace == self.workspace) {
+        for w in self.windows.iter().rev().filter(|w| self.visible(w)) {
             let cloc: Point<i32, Logical> = (w.frame.loc.x + BORDER, w.frame.loc.y + TITLE).into();
             if let Some((s, loc)) = w.window.surface_under(p - cloc.to_f64(), WindowSurfaceType::POPUP) {
                 return Some((s, (cloc + loc).to_f64()));
@@ -499,6 +510,10 @@ impl Demo {
             && self.layer_focus(p).is_none()
             && !self.popup_under(p)
         {
+            if let Some((i, button)) = self.button_at(p) {
+                self.press_button(i, button);
+                return;
+            }
             if let Some(i) = self.hit(p) {
                 if i + 1 != self.windows.len() {
                     let w = self.windows.remove(i);
@@ -537,10 +552,52 @@ impl Demo {
         ptr.frame(self);
     }
 
+    /// The window and title-bar button under the pointer.
+    fn button_at(&self, p: Point<f64, Logical>) -> Option<(usize, usize)> {
+        if self.locked || self.layer_focus(p).is_some() {
+            return None;
+        }
+        let i = self.hit(p)?;
+        let f = self.windows[i].frame;
+        let (x, y) = ((p.x - f.loc.x as f64) as f32, (p.y - f.loc.y as f64) as f32);
+        if y >= TITLE as f32 {
+            return None;
+        }
+        (0..3).find(|&n| (x - button_centre(f.size.w, n)).abs() <= 13.0).map(|n| (i, n))
+    }
+
+    fn press_button(&mut self, i: usize, button: usize) {
+        let mut window = self.windows.remove(i);
+        match button {
+            0 => {
+                if let Some(t) = window.window.toplevel() { t.send_close(); }
+                self.windows.push(window);
+            }
+            1 => {
+                match window.restore.take() {
+                    Some((place, frame)) if window.place == Place::Max => (window.place, window.frame) = (place, frame),
+                    _ => {
+                        window.restore = Some((window.place, window.frame));
+                        window.place = Place::Max;
+                    }
+                }
+                self.windows.push(window);
+            }
+            // Lowest in the stack, so Alt+Tab brings it straight back.
+            _ => {
+                window.minimised = true;
+                self.windows.insert(0, window);
+            }
+        }
+        eprintln!("kit-compositor: title button {button}");
+        self.layout();
+    }
+
     fn title_bar(&mut self, i: usize) -> MemoryRenderBuffer {
         let focused = Some(i) == self.top();
+        let hovered = self.button_at(self.pos).filter(|h| h.0 == i).map(|h| h.1);
         let w = &mut self.windows[i];
-        let key = (w.frame.size.w, focused);
+        let key = (w.frame.size.w, focused, hovered);
         if let Some((b, k)) = &w.bar {
             if *k == key { return b.clone(); }
         }
@@ -566,12 +623,27 @@ impl Demo {
                 let inner = cover(fx, fy, BORDER as f32);
                 let mut c = [0.0f32; 3];
                 for k in 0..3 { c[k] = border[k] * (outer - inner) + fill[k] * inner; }
-                // Three muted dots as the window-control placeholder (no font rendering in the demo).
-                let dd = (0..3)
-                    .map(|n| ((fx - (width - 20 - 16 * n) as f32).powi(2) + (fy - TITLE as f32 / 2.0).powi(2)).sqrt())
-                    .fold(f32::MAX, f32::min);
-                let dm = (4.5 - dd).clamp(0.0, 1.0);
-                for k in 0..3 { c[k] = c[k] * (1.0 - dm * inner) + dot[k] * dm * inner; }
+                // Close, maximise, minimise, from the right.
+                for n in 0..3 {
+                    let (dx, dy) = (fx - button_centre(width, n), fy - TITLE as f32 / 2.0);
+                    if hovered == Some(n) {
+                        let disc = (11.5 - dx.hypot(dy)).clamp(0.0, 1.0) * inner;
+                        let under = if n == 0 { col(CLOSE) } else { dot };
+                        let strength = if n == 0 { 1.0 } else { 0.3 };
+                        for k in 0..3 { c[k] = c[k] * (1.0 - disc * strength) + under[k] * disc * strength; }
+                    }
+                    let distance = match n {
+                        // A cross: distance to either diagonal.
+                        0 => if dx.abs().max(dy.abs()) <= 4.5 { (dx - dy).abs().min((dx + dy).abs()) / 1.414 } else { 9.0 },
+                        // A square outline.
+                        1 => (dx.abs().max(dy.abs()) - 4.0).abs(),
+                        // A line low down.
+                        _ => if dx.abs() <= 4.5 { (dy - 3.0).abs() } else { 9.0 },
+                    };
+                    let mark = (1.4 - distance).clamp(0.0, 1.0) * inner;
+                    let ink = if hovered == Some(n) && n == 0 { fill } else { dot };
+                    for k in 0..3 { c[k] = c[k] * (1.0 - mark) + ink[k] * mark; }
+                }
                 let a = outer;
                 let o = ((y * width + x) * 4) as usize;
                 // Argb8888 little-endian, premultiplied: B G R A.
@@ -616,7 +688,7 @@ impl Demo {
         layers(&mut out, r, &[Layer::Overlay, Layer::Top], &self.output);
         let top = self.top();
         for i in (0..self.windows.len()).rev() {
-            if self.windows[i].workspace != self.workspace {
+            if !self.visible(&self.windows[i]) {
                 continue;
             }
             let bar = self.title_bar(i);
@@ -774,6 +846,8 @@ impl XdgShellHandler for Demo {
         self.next_id += 1;
         self.windows.push(Win {
             id: self.next_id,
+            minimised: false,
+            restore: None,
             workspace: self.workspace,
             window: Window::new_wayland_window(surface),
             place: Place::Center,

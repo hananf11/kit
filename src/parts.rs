@@ -32,6 +32,15 @@ pub const BUILTINS: &[(&str, &[File])] = &[
         ],
     ),
     (
+        "icons",
+        &[
+            ("part.toml", include_bytes!("../parts/icons/part.toml")),
+            ("icons.js", include_bytes!("../parts/icons/icons.js")),
+            ("CHANGES.md", include_bytes!("../parts/icons/CHANGES.md")),
+            ("LICENSE", include_bytes!("../parts/icons/LICENSE")),
+        ],
+    ),
+    (
         "bar",
         &[
             ("part.toml", include_bytes!("../parts/bar/part.toml")),
@@ -177,6 +186,8 @@ pub fn assemble(parts: &Path, values: &Values, theme: &Choice, out: &Path) -> Re
             "panel" => panels.push_str(&loader(&name, property)),
             // Installs from before themes moved into the core still have this part.
             "theme" => {}
+            // Files other parts import; nothing to load.
+            "library" => {}
             // A window of its own, opened with `kit open`; the shell does not load it.
             "app" => fs::write(
                 out.join(format!("{name}.qml")),

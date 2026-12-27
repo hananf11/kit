@@ -334,6 +334,14 @@ FloatingWindow {
             }
         }
 
+        Label {
+            anchors.right: parent.right
+            anchors.verticalCenter: heading.verticalCenter
+            visible: root.picking !== null && root.options[root.picking.part + " " + root.picking.key] === undefined
+            text: "Preparing pictures\u2026 this is only slow the first time."
+            color: Theme.muted
+        }
+
         // A grid view only loads the pictures on screen.
         GridView {
             id: grid
@@ -367,7 +375,7 @@ FloatingWindow {
                     id: picture
                     width: parent.width - Theme.space
                     height: grid.cellWidth * 0.62
-                    path: cell.modelData.path
+                    path: cell.modelData.thumbnail ?? cell.modelData.path
                     selected: root.picking !== null && root.current(root.picking) === cell.modelData.path
                     onPicked: {
                         const setting = root.picking;

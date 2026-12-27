@@ -171,11 +171,15 @@ fn main() -> Result<()> {
     if let Command::Open { part } = &command {
         return run::open(&store, part); // the app runs other kit commands, so hold no lock
     }
+    if let Command::Options { part, key, json } = &command {
+        return settings::options(&store, part, key, *json);
+    }
     let _lock = store.lock()?;
     match command {
         // Handled above, without the store lock.
         Command::Run
         | Command::Open { .. }
+        | Command::Options { .. }
         | Command::Lock
         | Command::Menu
         | Command::Watch
@@ -221,7 +225,6 @@ fn main() -> Result<()> {
         Command::Theme(ThemeCommand::Set { name }) => theme::set(&store, &name)?,
         Command::Theme(ThemeCommand::Import { file }) => theme::import(&store, &file)?,
         Command::Settings { part, json } => settings::list(&store, part.as_deref(), json)?,
-        Command::Options { part, key, json } => settings::options(&store, &part, &key, json)?,
         Command::Set { part, key, value } => settings::set(&store, &part, &key, &value)?,
         Command::Reset { part, key } => settings::reset(&store, &part, &key)?,
         Command::Safe => {

@@ -14,9 +14,15 @@ use std::{
 };
 
 const TICK: Duration = Duration::from_millis(250);
+const FIRST_FRAME: Duration = Duration::from_millis(250);
 /// A generation that stays up this long becomes the rollback target.
 const PROVEN: Duration = Duration::from_secs(5);
 const LOAD_LIMIT: Duration = Duration::from_secs(15);
+
+/// App and tray icons come from the system's theme; Adwaita is the one most systems have.
+fn icon_theme() -> std::ffi::OsString {
+    std::env::var_os("QS_ICON_THEME").unwrap_or_else(|| "Adwaita".into())
+}
 
 fn start(generation: &Path, log: &Path) -> Result<Child> {
     let file = File::create(log)?;
@@ -24,17 +30,25 @@ fn start(generation: &Path, log: &Path) -> Result<Child> {
         .args(["--no-color", "-p"])
         .arg(generation.join("shell.qml"))
         .env("KIT_BIN", std::env::current_exe()?)
+        .env("QS_ICON_THEME", icon_theme())
         .stdout(file.try_clone()?)
         .stderr(file)
         .spawn()
         .context("could not start quickshell; is it installed?")
 }
 
-/// Runs until the shell fails or `current` moves elsewhere. Returns whether it failed.
-fn supervise(store: &Store, generation: &Path, good: &mut Option<PathBuf>) -> Result<bool> {
+/// Runs until the shell fails or `current` moves elsewhere. Returns whether it failed. `old` is the
+/// shell being replaced: it stays on screen until this one has drawn, so there is no flash.
+fn supervise(
+    store: &Store,
+    generation: &Path,
+    good: &mut Option<PathBuf>,
+    old: &mut Option<Child>,
+) -> Result<bool> {
     let log = store.data.join("shell.log");
     let mut child = start(generation, &log)?;
     let started = Instant::now();
+    let mut shown = None;
     let failed = loop {
         sleep(TICK);
         if fs::read_link(store.current())? != generation {
@@ -51,18 +65,32 @@ fn supervise(store: &Store, generation: &Path, good: &mut Option<PathBuf>) -> Re
         {
             break true;
         }
+        // "Loaded" comes a moment before the first frame is on screen.
+        if loaded && shown.get_or_insert_with(Instant::now).elapsed() >= FIRST_FRAME {
+            stop(old)?;
+        }
         if loaded && started.elapsed() > PROVEN {
             *good = Some(generation.to_owned());
         }
     };
-    if child.try_wait()?.is_none() {
-        child.kill()?;
-    }
-    child.wait()?;
+    stop(old)?;
     if failed {
+        stop(&mut Some(child))?;
         fs::copy(&log, store.data.join("failed.log"))?;
+    } else {
+        *old = Some(child);
     }
     Ok(failed)
+}
+
+fn stop(shell: &mut Option<Child>) -> Result<()> {
+    if let Some(mut child) = shell.take() {
+        if child.try_wait()?.is_none() {
+            child.kill()?;
+        }
+        child.wait()?;
+    }
+    Ok(())
 }
 
 fn compositor(words: &[&str]) -> Result<UnixStream> {
@@ -111,6 +139,7 @@ pub fn open(store: &Store, part: &str) -> Result<()> {
         .arg("-p")
         .arg(file)
         .env("KIT_BIN", std::env::current_exe()?)
+        .env("QS_ICON_THEME", icon_theme())
         .status()
         .context("could not start quickshell; is it installed?")?;
     if !status.success() {
@@ -123,10 +152,11 @@ pub fn run(store: &Store) -> Result<()> {
     store.state()?;
     let mut good: Option<PathBuf> = None;
     let mut tried_safe = false;
+    let mut old = None;
     loop {
         let generation =
             fs::read_link(store.current()).context("no active generation; run `kit init`")?;
-        if !supervise(store, &generation, &mut good)? {
+        if !supervise(store, &generation, &mut good, &mut old)? {
             continue;
         }
         eprintln!(

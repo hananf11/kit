@@ -4,6 +4,7 @@ import Quickshell.Wayland
 import Quickshell.Widgets
 import QtQuick
 import "../theme/theme.js" as Theme
+import "../icons/icons.js" as Icons
 
 Scope {
     id: root
@@ -17,7 +18,10 @@ Scope {
         running: true
         stdout: SplitParser {
             onRead: line => {
-                if (JSON.parse(line).event === "menu") {
+                const message = JSON.parse(line);
+                if (message.windows)
+                    root.windows = message.windows;
+                if (message.event === "menu") {
                     root.query = "";
                     root.chosen = 0;
                     root.shown = !root.shown;
@@ -26,10 +30,11 @@ Scope {
         }
     }
 
+    property var windows: []
     readonly property var actions: [
-        { name: "Terminal", hint: "Alt+Enter", words: "shell console kitty", run: ["spawn", "kitty"] },
-        { name: "Kit settings", hint: "Alt+S", words: "theme wallpaper preferences", run: ["spawn", root.kit, "open", "settings"] },
-        { name: "Lock screen", hint: "Alt+L", words: "away", run: ["lock"] }
+        { name: "Terminal", symbol: "terminal-window", hint: "Alt+Enter", words: "shell console kitty", run: ["spawn", "kitty"] },
+        { name: "Kit settings", symbol: "gear", hint: "Alt+S", words: "theme wallpaper preferences", run: ["spawn", root.kit, "open", "settings"] },
+        { name: "Lock screen", symbol: "lock", hint: "Alt+L", words: "away", run: ["lock"] }
     ]
     // Actions first, then apps; a name that starts with what was typed wins.
     readonly property var results: {
@@ -38,7 +43,11 @@ Scope {
             name: app.name, hint: app.genericName, words: app.keywords.join(" "), icon: app.icon,
             run: ["spawn"].concat(app.runInTerminal ? ["kitty"] : [], Array.from(app.command))
         })).sort((a, b) => a.name.localeCompare(b.name));
-        const all = root.actions.concat(apps);
+        const open = root.windows.map(w => ({
+            name: w.title || w.app, symbol: "app-window", hint: "Open on workspace " + w.workspace, words: w.app,
+            run: ["focus", String(w.id)]
+        }));
+        const all = open.concat(root.actions, apps);
         if (wanted === "")
             return all;
         const starts = all.filter(e => e.name.toLowerCase().startsWith(wanted));
@@ -157,7 +166,9 @@ Scope {
                                 x: Theme.space
                                 anchors.verticalCenter: parent.verticalCenter
                                 implicitSize: 24
-                                source: row.modelData.icon ? Quickshell.iconPath(row.modelData.icon, true) : ""
+                                // Kit's actions use its own icons, as does any app without one.
+                                readonly property string own: row.modelData.icon ? Quickshell.iconPath(row.modelData.icon, true) : ""
+                                source: own !== "" ? own : Icons.url(row.modelData.symbol ?? "app-window", Theme.text)
                             }
                             Text {
                                 anchors.left: icon.right

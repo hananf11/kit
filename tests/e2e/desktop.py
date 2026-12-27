@@ -115,6 +115,9 @@ class Desktop:
                 "WLR_RENDERER_ALLOW_SOFTWARE": "1",
                 "WLR_RENDERER": "pixman",
             }
+        # kitty would announce its own updates, with a notification that covers what a test clicks.
+        (self.home / ".config/kitty").mkdir(parents=True)
+        (self.home / ".config/kitty/kitty.conf").write_text("update_check_interval 0\nconfirm_os_window_close 0\n")
         self.ipc = self.run_dir / "test.sock"
         self.inner = ""
 
