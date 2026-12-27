@@ -22,12 +22,11 @@ impl Demo {
     ) -> Option<(WlSurface, Point<f64, Logical>)> {
         let map = layer_map_for_output(&self.output);
         for layer in [Layer::Overlay, Layer::Top] {
-            if let Some(l) = map.layer_under(layer, p) {
-                let g = map.layer_geometry(l).unwrap();
-                if let Some((s, loc)) = l.surface_under(p - g.loc.to_f64(), WindowSurfaceType::ALL)
-                {
-                    return Some((s, (g.loc + loc).to_f64()));
-                }
+            if let Some(l) = map.layer_under(layer, p)
+                && let Some(g) = map.layer_geometry(l)
+                && let Some((s, loc)) = l.surface_under(p - g.loc.to_f64(), WindowSurfaceType::ALL)
+            {
+                return Some((s, (g.loc + loc).to_f64()));
             }
         }
         None
@@ -39,7 +38,7 @@ impl Demo {
         let mut roots: Vec<WlSurface> = self
             .windows
             .iter()
-            .map(|w| w.window.toplevel().unwrap().wl_surface().clone())
+            .filter_map(|w| w.window.toplevel().map(|t| t.wl_surface().clone()))
             .collect();
         roots.extend(
             layer_map_for_output(&self.output)
@@ -92,7 +91,9 @@ impl Demo {
                 None => return,
             },
         };
-        let size = self.output.current_mode().unwrap().size;
+        let Some(size) = self.output.current_mode().map(|m| m.size) else {
+            return;
+        };
         let mut target = Rectangle::from_size((size.w, size.h).into());
         target.loc -= get_popup_toplevel_coords(&kind);
         target.loc -= origin;
@@ -204,7 +205,9 @@ impl Demo {
         } else {
             self.focus_under(p)
         };
-        let ptr = self.seat.get_pointer().unwrap();
+        let Some(ptr) = self.seat.get_pointer() else {
+            return;
+        };
         ptr.motion(
             self,
             focus,
@@ -240,7 +243,9 @@ impl Demo {
         if self.log_ptr {
             eprintln!("kit-compositor: scroll {:?}", frame.axis);
         }
-        let ptr = self.seat.get_pointer().unwrap();
+        let Some(ptr) = self.seat.get_pointer() else {
+            return;
+        };
         ptr.axis(self, frame);
         ptr.frame(self);
     }
@@ -251,7 +256,9 @@ impl Demo {
             return;
         }
         let under = self.focus_under(self.pos);
-        let ptr = self.seat.get_pointer().unwrap();
+        let Some(ptr) = self.seat.get_pointer() else {
+            return;
+        };
         let time = smithay::backend::input::InputTime::from_millis(
             self.start.elapsed().as_millis() as u32,
         );
@@ -296,7 +303,9 @@ impl Demo {
                     eprintln!("kit-compositor: click focus window {i} raised");
                     self.layout();
                 }
-                let frame = self.windows.last().unwrap().frame;
+                let Some(frame) = self.windows.last().map(|w| w.frame) else {
+                    return;
+                };
                 let kind = match zone_at(&frame, p) {
                     Zone::Title => Some(GrabKind::Move),
                     Zone::Edge { l, r, b } => Some(GrabKind::Resize { l, r, b }),
@@ -333,7 +342,9 @@ impl Demo {
                         frame,
                     });
                     // The client loses pointer focus for the duration of the grab.
-                    let ptr = self.seat.get_pointer().unwrap();
+                    let Some(ptr) = self.seat.get_pointer() else {
+                        return;
+                    };
                     ptr.motion(
                         self,
                         None,
@@ -372,7 +383,9 @@ impl Demo {
                 }
             );
         }
-        let ptr = self.seat.get_pointer().unwrap();
+        let Some(ptr) = self.seat.get_pointer() else {
+            return;
+        };
         ptr.button(
             self,
             &ButtonEvent {
@@ -392,7 +405,9 @@ impl Demo {
         time: smithay::backend::input::InputTime,
     ) {
         self.last_input = Instant::now();
-        let kb = self.seat.get_keyboard().unwrap();
+        let Some(kb) = self.seat.get_keyboard() else {
+            return;
+        };
         let real_screen = self.drm.is_some();
         let workspace = self.workspace;
         let act = kb.input::<Action, _>(

@@ -1,5 +1,7 @@
 //! The Wayland protocols: what clients may ask of the compositor.
 
+use std::sync::{LazyLock, PoisonError};
+
 use crate::*;
 
 impl CompositorHandler for Demo {
@@ -7,7 +9,12 @@ impl CompositorHandler for Demo {
         &mut self.compositor_state
     }
     fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
-        &client.get_data::<ClientState>().unwrap().compositor
+        // Every client is inserted with a ClientState; the spare is only there so that a mistake
+        // in that cannot take the shell down.
+        static SPARE: LazyLock<CompositorClientState> = LazyLock::new(Default::default);
+        client
+            .get_data::<ClientState>()
+            .map_or(&SPARE, |c| &c.compositor)
     }
     fn commit(&mut self, surface: &WlSurface) {
         on_commit_buffer_handler::<Self>(surface);
@@ -32,11 +39,13 @@ impl CompositorHandler for Demo {
             if let Some(w) = self
                 .windows
                 .iter()
-                .find(|w| w.window.toplevel().unwrap().wl_surface() == &root)
+                .find(|w| w.window.toplevel().is_some_and(|t| t.wl_surface() == &root))
             {
                 w.window.on_commit();
-                if !w.window.toplevel().unwrap().is_initial_configure_sent() {
-                    w.window.toplevel().unwrap().send_configure();
+                if let Some(t) = w.window.toplevel()
+                    && !t.is_initial_configure_sent()
+                {
+                    t.send_configure();
                 }
             }
         }
@@ -48,20 +57,20 @@ impl CompositorHandler for Demo {
             .is_some();
         if is_layer {
             let sent = with_states(surface, |s| {
-                s.data_map
-                    .get::<LayerSurfaceData>()
-                    .unwrap()
-                    .lock()
-                    .unwrap()
-                    .initial_configure_sent
+                // A poisoned lock still holds the flag. No data means nothing to configure.
+                s.data_map.get::<LayerSurfaceData>().is_none_or(|d| {
+                    d.lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .initial_configure_sent
+                })
             });
             let mut map = layer_map_for_output(&self.output);
             map.arrange();
-            if !sent {
-                map.layer_for_surface(surface, smithay::desktop::WindowSurfaceType::TOPLEVEL)
-                    .unwrap()
-                    .layer_surface()
-                    .send_configure();
+            if !sent
+                && let Some(l) =
+                    map.layer_for_surface(surface, smithay::desktop::WindowSurfaceType::TOPLEVEL)
+            {
+                l.layer_surface().send_configure();
             }
             drop(map);
             self.layout();
@@ -205,9 +214,9 @@ impl WlrLayerShellHandler for Demo {
     }
     fn new_layer_surface(&mut self, s: WlrLayerSurface, _: Option<WlOutput>, _: Layer, ns: String) {
         eprintln!("kit-compositor: layer surface mapped ns={ns}");
-        layer_map_for_output(&self.output)
-            .map_layer(&LayerSurface::new(s, ns))
-            .unwrap();
+        if let Err(err) = layer_map_for_output(&self.output).map_layer(&LayerSurface::new(s, ns)) {
+            eprintln!("kit-compositor: could not show a layer surface: {err}");
+        }
     }
     fn layer_destroyed(&mut self, s: WlrLayerSurface) {
         let mut map = layer_map_for_output(&self.output);
@@ -319,10 +328,13 @@ impl WaylandDndGrabHandler for Demo {
         t: GrabType,
     ) {
         match (t, seat.get_pointer()) {
-            (GrabType::Pointer, Some(p)) if p.grab_start_data().is_some() => {
-                let g = DnDGrab::new_pointer(&self.dh, p.grab_start_data().unwrap(), source, seat);
-                p.set_grab(self, g, serial, Focus::Keep);
-            }
+            (GrabType::Pointer, Some(p)) => match p.grab_start_data() {
+                Some(start) => {
+                    let g = DnDGrab::new_pointer(&self.dh, start, source, seat);
+                    p.set_grab(self, g, serial, Focus::Keep);
+                }
+                None => source.cancel(),
+            },
             _ => source.cancel(),
         }
     }

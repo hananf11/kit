@@ -17,8 +17,12 @@ impl Demo {
             })
             .unwrap_or_else(|| vec!["swaylock".into(), "-c".into(), "221F2B".into()]);
         self.locker_started = Instant::now();
-        match Command::new(&words[0])
-            .args(&words[1..])
+        let Some((program, args)) = words.split_first() else {
+            eprintln!("kit-compositor: KIT_LOCK is empty; set it to a lock command or unset it");
+            return;
+        };
+        match Command::new(program)
+            .args(args)
             .env_remove("DISPLAY")
             .spawn()
         {
@@ -58,16 +62,16 @@ impl Demo {
 
     pub(crate) fn title_of(surface: &ToplevelSurface) -> (String, String) {
         with_states(surface.wl_surface(), |s| {
-            let a = s
-                .data_map
+            s.data_map
                 .get::<XdgToplevelSurfaceData>()
-                .unwrap()
-                .lock()
-                .unwrap();
-            (
-                a.title.clone().unwrap_or_default(),
-                a.app_id.clone().unwrap_or_default(),
-            )
+                .map(|d| {
+                    let a = d.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                    (
+                        a.title.clone().unwrap_or_default(),
+                        a.app_id.clone().unwrap_or_default(),
+                    )
+                })
+                .unwrap_or_default()
         })
     }
 

@@ -63,20 +63,19 @@ impl Dispatch<ExtForeignToplevelHandleV1, ()> for State {
     }
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let secs: u64 = std::env::args()
         .nth(1)
         .and_then(|s| s.parse().ok())
         .unwrap_or(1);
-    let conn = Connection::connect_to_env().expect("no wayland display");
-    let (globals, mut queue) = registry_queue_init::<State>(&conn).expect("registry");
-    let _list: ExtForeignToplevelListV1 = globals
-        .bind(&queue.handle(), 1..=1, ())
-        .expect("ext_foreign_toplevel_list_v1 missing");
+    let conn = Connection::connect_to_env()?;
+    let (globals, mut queue) = registry_queue_init::<State>(&conn)?;
+    let _list: ExtForeignToplevelListV1 = globals.bind(&queue.handle(), 1..=1, ())?;
     let mut state = State::default();
     let end = Instant::now() + Duration::from_secs(secs);
     while Instant::now() < end {
-        queue.roundtrip(&mut state).expect("roundtrip");
+        queue.roundtrip(&mut state)?;
         std::thread::sleep(Duration::from_millis(100));
     }
+    Ok(())
 }

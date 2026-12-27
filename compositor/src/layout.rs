@@ -43,18 +43,22 @@ impl Demo {
                 ),
             };
             let want = Rectangle::new((fx, fy).into(), (fw, fh).into());
-            // Glide from where the window really was, not from where it was last logged: a
-            // dragged window already follows the pointer, so dropping it must not fly back.
+            // Glide from where the window is drawn now, which may be mid-move, and not from where
+            // it was last logged: a dragged window already follows the pointer, so dropping it must
+            // not fly back.
+            let shown = w.drawn().0;
             let was = std::mem::replace(&mut w.frame, want);
             if !dragging && was.size.w > 0 && was != want {
-                Self::glide(w, was.loc, animate);
+                Self::glide(w, shown, animate);
             }
             if !dragging && w.logged != want {
                 w.logged = want;
                 eprintln!("kit-compositor: window at {fx},{fy} size {fw}x{fh}");
             }
             let size = (fw - 2 * BORDER, fh - TITLE - BORDER);
-            let top_level = w.window.toplevel().unwrap();
+            let Some(top_level) = w.window.toplevel() else {
+                continue;
+            };
             top_level.with_pending_state(|s| {
                 s.size = Some(size.into());
                 s.decoration_mode = Some(DecoMode::ServerSide);
@@ -88,7 +92,9 @@ impl Demo {
                 .and_then(|i| self.windows[i].window.toplevel())
                 .map(|t| t.wl_surface().clone())
         };
-        let kb = self.seat.get_keyboard().unwrap();
+        let Some(kb) = self.seat.get_keyboard() else {
+            return;
+        };
         eprintln!(
             "kit-compositor: keyboard focus -> {}",
             if self.locked {
@@ -130,7 +136,11 @@ impl Demo {
             }
             (Action::SnapLeft, Some(w)) => w.place = Place::Left,
             (Action::SnapRight, Some(w)) => w.place = Place::Right,
-            (Action::Close, Some(w)) => w.window.toplevel().unwrap().send_close(),
+            (Action::Close, Some(w)) => {
+                if let Some(t) = w.window.toplevel() {
+                    t.send_close();
+                }
+            }
             (Action::Lock, _) => self.start_locker(),
             (Action::Menu, _) => self.toggle_menu(),
             (Action::Volume(change), _) => self.volume(change),

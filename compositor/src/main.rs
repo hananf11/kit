@@ -307,14 +307,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         TimeoutAction::ToDuration(Duration::from_millis(500))
     })?;
     handle.insert_source(source, |stream, _, s| {
-        s.dh.insert_client(stream, Arc::new(ClientState::default()))
-            .unwrap();
+        if let Err(err) = s.dh.insert_client(stream, Arc::new(ClientState::default())) {
+            eprintln!("kit-compositor: could not accept a client: {err}");
+        }
     })?;
     handle.insert_source(
         Generic::new(display, Interest::READ, Mode::Level),
         |_, d, s| {
             // Safety: the display is never dropped while the loop runs.
-            unsafe { d.get_mut().dispatch_clients(s).unwrap() };
+            if let Err(err) = unsafe { d.get_mut().dispatch_clients(s) } {
+                eprintln!("kit-compositor: could not handle a client's requests: {err}");
+            }
             Ok(PostAction::Continue)
         },
     )?;
@@ -369,68 +372,90 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             WinitEvent::Redraw => {
                 let size = backend.window_size();
-                {
-                    let (renderer, mut fb) = backend.bind().unwrap();
-                    let els = s.elements(renderer);
-                    // Age 0 repaints everything. Reusing old buffers can leave a frame with nothing to
-                    // draw, and swapping it killed the compositor on lock under software EGL.
-                    tracker
-                        .render_output(renderer, &mut fb, 0, &els, col(BACKGROUND))
-                        .unwrap();
+                // A frame that fails is logged and skipped. The next redraw is still asked for.
+                match backend.bind() {
+                    Ok((renderer, mut fb)) => {
+                        let els = s.elements(renderer);
+                        // Age 0 repaints everything. Reusing old buffers can leave a frame with
+                        // nothing to draw, and swapping it killed the compositor on lock under
+                        // software EGL.
+                        if let Err(err) =
+                            tracker.render_output(renderer, &mut fb, 0, &els, col(BACKGROUND))
+                        {
+                            eprintln!("kit-compositor: drawing a frame: {err}");
+                        }
+                    }
+                    Err(err) => eprintln!("kit-compositor: preparing a frame: {err}"),
                 }
-                backend.submit(Some(&[Rectangle::from_size(size)])).unwrap();
+                if let Err(err) = backend.submit(Some(&[Rectangle::from_size(size)])) {
+                    eprintln!("kit-compositor: showing a frame: {err}");
+                }
                 if !s.captures.is_empty() {
                     // Re-render the scene into the bound back buffer (no swap) and read it back, so
                     // the read-back never interferes with the presented frame.
-                    let (renderer, mut fb) = backend.bind().unwrap();
-                    let els = s.elements(renderer);
-                    let mut full = OutputDamageTracker::from_output(&s.output);
-                    full.render_output(renderer, &mut fb, 0, &els, col(BACKGROUND))
-                        .unwrap();
-                    for frame in std::mem::take(&mut s.captures) {
-                        let region = Rectangle::<i32, smithay::utils::Buffer>::from_size(
-                            (size.w, size.h).into(),
-                        );
-                        let mapping = renderer
-                            .copy_framebuffer(&fb, region, Fourcc::Argb8888)
-                            .ok();
-                        let flipped = mapping.as_ref().is_some_and(|m| {
-                            smithay::backend::renderer::TextureMapping::flipped(m)
-                        });
-                        let data = mapping.as_ref().and_then(|m| renderer.map_texture(m).ok());
-                        let done = data.is_some_and(|d| {
-                            smithay::wayland::shm::with_buffer_contents_mut(
-                                &frame.buffer(),
-                                |ptr, len, bd| {
-                                    let (w, h) = (bd.width.min(size.w), bd.height.min(size.h));
-                                    for y in 0..h {
-                                        let sy = if flipped { size.h - 1 - y } else { y };
-                                        let (src, dst) = (
-                                            (sy * size.w * 4) as usize,
-                                            (bd.offset + y * bd.stride) as usize,
-                                        );
-                                        let n = (w * 4) as usize;
-                                        if dst + n > len || src + n > d.len() {
-                                            return false;
-                                        }
-                                        unsafe {
-                                            std::ptr::copy_nonoverlapping(
-                                                d.as_ptr().add(src),
-                                                ptr.add(dst),
-                                                n,
-                                            )
-                                        };
-                                    }
-                                    true
-                                },
-                            )
-                            .unwrap_or(false)
-                        });
-                        if done {
-                            eprintln!("kit-compositor: screencopy frame done");
-                            frame.success(Transform::Normal, None, s.start.elapsed());
-                        } else {
-                            frame.fail(CaptureFailureReason::BufferConstraints);
+                    match backend.bind() {
+                        Ok((renderer, mut fb)) => {
+                            let els = s.elements(renderer);
+                            let mut full = OutputDamageTracker::from_output(&s.output);
+                            if let Err(err) =
+                                full.render_output(renderer, &mut fb, 0, &els, col(BACKGROUND))
+                            {
+                                eprintln!("kit-compositor: drawing a screenshot: {err}");
+                            }
+                            for frame in std::mem::take(&mut s.captures) {
+                                let region = Rectangle::<i32, smithay::utils::Buffer>::from_size(
+                                    (size.w, size.h).into(),
+                                );
+                                let mapping = renderer
+                                    .copy_framebuffer(&fb, region, Fourcc::Argb8888)
+                                    .ok();
+                                let flipped = mapping.as_ref().is_some_and(|m| {
+                                    smithay::backend::renderer::TextureMapping::flipped(m)
+                                });
+                                let data =
+                                    mapping.as_ref().and_then(|m| renderer.map_texture(m).ok());
+                                let done = data.is_some_and(|d| {
+                                    smithay::wayland::shm::with_buffer_contents_mut(
+                                        &frame.buffer(),
+                                        |ptr, len, bd| {
+                                            let (w, h) =
+                                                (bd.width.min(size.w), bd.height.min(size.h));
+                                            for y in 0..h {
+                                                let sy = if flipped { size.h - 1 - y } else { y };
+                                                let (src, dst) = (
+                                                    (sy * size.w * 4) as usize,
+                                                    (bd.offset + y * bd.stride) as usize,
+                                                );
+                                                let n = (w * 4) as usize;
+                                                if dst + n > len || src + n > d.len() {
+                                                    return false;
+                                                }
+                                                unsafe {
+                                                    std::ptr::copy_nonoverlapping(
+                                                        d.as_ptr().add(src),
+                                                        ptr.add(dst),
+                                                        n,
+                                                    )
+                                                };
+                                            }
+                                            true
+                                        },
+                                    )
+                                    .unwrap_or(false)
+                                });
+                                if done {
+                                    eprintln!("kit-compositor: screencopy frame done");
+                                    frame.success(Transform::Normal, None, s.start.elapsed());
+                                } else {
+                                    frame.fail(CaptureFailureReason::BufferConstraints);
+                                }
+                            }
+                        }
+                        Err(err) => {
+                            eprintln!("kit-compositor: preparing a screenshot: {err}");
+                            for frame in std::mem::take(&mut s.captures) {
+                                frame.fail(CaptureFailureReason::Unknown);
+                            }
                         }
                     }
                 }

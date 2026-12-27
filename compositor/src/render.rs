@@ -188,7 +188,9 @@ impl Demo {
             let map = layer_map_for_output(output);
             for &layer in wanted {
                 for l in map.layers_on(layer).rev() {
-                    let loc = map.layer_geometry(l).unwrap().loc;
+                    let Some(loc) = map.layer_geometry(l).map(|g| g.loc) else {
+                        continue;
+                    };
                     let loc = (loc.to_f64() + shift).to_physical(factor).to_i32_round();
                     out.extend(l.render_elements::<Elem<GlesRenderer>>(r, loc, scale, 1.0));
                 }
@@ -226,25 +228,57 @@ impl Demo {
             let focused = Some(i) == top;
             let w = &mut self.windows[i];
             let f = w.frame;
-            let (offset, alpha) = leaving.map_or_else(|| w.moving(), |offset| (offset, 1.0));
-            let shift = offset.to_physical(factor).to_i32_round();
-            let cloc: Point<i32, Logical> = (f.loc.x + BORDER, f.loc.y + TITLE).into();
-            let origin: Point<i32, Logical> = cloc - w.window.geometry().loc;
-            let at: Point<i32, Physical> = origin.to_physical_precise_round(factor);
+            let (drawn, alpha) = match leaving {
+                Some(offset) => (
+                    Rectangle::new(f.loc.to_f64() + offset, f.size.to_f64()),
+                    1.0,
+                ),
+                None => w.drawn(),
+            };
+            // While the size changes, the client still shows its old picture: stretch it to fill
+            // the drawn frame. Once the motion has ended, it is drawn at its own size.
+            let geometry = w.window.geometry();
+            let fit: Scale<f64> =
+                if drawn.size == f.size.to_f64() || geometry.size.w <= 0 || geometry.size.h <= 0 {
+                    Scale::from(1.0)
+                } else {
+                    // Never zero or negative: smithay panics on a negative size.
+                    let content_w = (drawn.size.w - f64::from(2 * BORDER)).max(1.0);
+                    let content_h = (drawn.size.h - f64::from(TITLE + BORDER)).max(1.0);
+                    Scale {
+                        x: content_w / f64::from(geometry.size.w),
+                        y: content_h / f64::from(geometry.size.h),
+                    }
+                };
+            let content: Point<f64, Logical> = (
+                drawn.loc.x + f64::from(BORDER) - f64::from(geometry.loc.x) * fit.x,
+                drawn.loc.y + f64::from(TITLE) - f64::from(geometry.loc.y) * fit.y,
+            )
+                .into();
+            let at: Point<i32, Physical> = content.to_physical(factor).to_i32_round();
+            let picture = Scale {
+                x: factor * fit.x,
+                y: factor * fit.y,
+            };
             out.extend(
                 w.window
-                    .render_elements::<Elem<GlesRenderer>>(r, at + shift, scale, alpha),
+                    .render_elements::<Elem<GlesRenderer>>(r, at, picture, alpha),
+            );
+            // The frame, title bar and borders follow the same drawn rectangle.
+            let d: Rectangle<i32, Logical> = Rectangle::new(
+                (drawn.loc.x.round() as i32, drawn.loc.y.round() as i32).into(),
+                (drawn.size.w.round() as i32, drawn.size.h.round() as i32).into(),
             );
             let bc = if focused {
                 self.palette.accent
             } else {
                 self.palette.surface
             };
-            let (ch, cw) = (f.size.h - TITLE, f.size.w);
+            let (ch, cw) = (d.size.h - TITLE, d.size.w);
             let sides = [
-                ((BORDER, ch), (f.loc.x, f.loc.y + TITLE)),
-                ((BORDER, ch), (f.loc.x + cw - BORDER, f.loc.y + TITLE)),
-                ((cw, BORDER), (f.loc.x, f.loc.y + f.size.h - BORDER)),
+                ((BORDER, ch), (d.loc.x, d.loc.y + TITLE)),
+                ((BORDER, ch), (d.loc.x + cw - BORDER, d.loc.y + TITLE)),
+                ((cw, BORDER), (d.loc.x, d.loc.y + d.size.h - BORDER)),
             ];
             for (k, (size, pos)) in sides.into_iter().enumerate() {
                 w.sides[k].update(size, col(bc));
@@ -254,15 +288,15 @@ impl Demo {
                     .to_i32_round();
                 out.push(Elem::Solid(SolidColorRenderElement::from_buffer(
                     &w.sides[k],
-                    p + shift,
+                    p,
                     scale,
                     alpha,
                     Kind::Unspecified,
                 )));
             }
-            let p: Point<f64, Physical> = (f.loc.to_f64() + offset).to_physical(factor);
+            let p: Point<f64, Physical> = drawn.loc.to_physical(factor);
             // Drawn in screen pixels, shown at its logical size.
-            let shown = Some((f.size.w, TITLE).into());
+            let shown = Some((d.size.w, TITLE).into());
             let pixels = (
                 (f.size.w as f64 * factor).round(),
                 (TITLE as f64 * factor).round(),

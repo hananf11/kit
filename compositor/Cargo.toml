@@ -19,3 +19,9 @@ default-features = false
 features = ["backend_winit", "backend_drm", "backend_gbm", "backend_libinput", "backend_udev", "backend_session_libseat", "wayland_frontend", "desktop", "renderer_gl"]
 
 [workspace]
+
+# A panic here takes the whole shell down. Denied so a new one fails the build instead of being
+# found by a crash.
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
