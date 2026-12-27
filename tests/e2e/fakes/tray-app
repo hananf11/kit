@@ -1,0 +1,78 @@
+#!/usr/bin/python3
+"""A stand-in for an app with a tray icon: a flat square that notes when it is clicked."""
+
+import sys
+
+from gi.repository import Gio, GLib
+
+LOG, QUIT_FILE = sys.argv[1], sys.argv[2]
+# A colour nothing else on screen uses: opaque magenta, as ARGB.
+PIXELS = bytes([255, 255, 0, 255]) * (22 * 22)
+
+INTERFACE = """
+<node>
+  <interface name="org.kde.StatusNotifierItem">
+    <property name="Category" type="s" access="read"/>
+    <property name="Id" type="s" access="read"/>
+    <property name="Title" type="s" access="read"/>
+    <property name="Status" type="s" access="read"/>
+    <property name="IconName" type="s" access="read"/>
+    <property name="IconPixmap" type="a(iiay)" access="read"/>
+    <property name="ItemIsMenu" type="b" access="read"/>
+    <method name="Activate"><arg type="i" direction="in"/><arg type="i" direction="in"/></method>
+  </interface>
+</node>
+"""
+
+PROPERTIES = {
+    "Category": GLib.Variant("s", "ApplicationStatus"),
+    "Id": GLib.Variant("s", "kit-test"),
+    "Title": GLib.Variant("s", "Test app"),
+    "Status": GLib.Variant("s", "Active"),
+    "IconName": GLib.Variant("s", ""),
+    "IconPixmap": GLib.Variant("a(iiay)", [(22, 22, PIXELS)]),
+    "ItemIsMenu": GLib.Variant("b", False),
+}
+
+
+def note(line):
+    with open(LOG, "a") as log:
+        log.write(line + "\n")
+
+
+def called(_bus, _sender, _path, _interface, method, _args, invocation):
+    note(f"tray-app {method}")
+    invocation.return_value(None)
+
+
+def read(_bus, _sender, _path, _interface, name):
+    return PROPERTIES[name]
+
+
+bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+info = Gio.DBusNodeInfo.new_for_xml(INTERFACE).interfaces[0]
+bus.register_object("/StatusNotifierItem", info, called, read, None)
+bus.call_sync(
+    "org.kde.StatusNotifierWatcher",
+    "/StatusNotifierWatcher",
+    "org.kde.StatusNotifierWatcher",
+    "RegisterStatusNotifierItem",
+    GLib.Variant("(s)", (bus.get_unique_name(),)),
+    None,
+    Gio.DBusCallFlags.NONE,
+    5000,
+    None,
+)
+note("tray-app registered")
+
+loop = GLib.MainLoop()
+
+
+def check_quit():
+    if GLib.file_test(QUIT_FILE, GLib.FileTest.EXISTS):
+        loop.quit()
+    return True
+
+
+GLib.timeout_add(200, check_quit)
+loop.run()

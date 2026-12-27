@@ -377,7 +377,16 @@ class Desktop:
             timeout=60,
         )
 
-    def find(self, colour, region):
+    def kit_session(self, *args):
+        """`kit` talking to the running desktop, as a terminal inside it would."""
+        subprocess.run(
+            [str(REPO / "target/debug/kit"), *args],
+            env=self.env | {"WAYLAND_DISPLAY": self.inner},
+            check=True,
+            timeout=30,
+        )
+
+    def find(self, colour, region, least=3000):
         """The middle of a patch of this colour in the region, if a decent size of it shows."""
         _width, _height, left, top = (
             int(n) for n in region.replace("x", "+").split("+")
@@ -395,7 +404,7 @@ class Desktop:
             "-opaque",
             colour,
         ]
-        if self.pixels(colour, region) < 3000:
+        if self.pixels(colour, region) < least:
             return None
         box = subprocess.run(
             ["magick", str(self.screenshot()), *mask, "-format", "%@", "info:"],
