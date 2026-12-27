@@ -11,6 +11,7 @@ mod layout;
 mod lock;
 mod motion;
 mod palette;
+mod privacy;
 mod render;
 mod scale;
 mod snap;
@@ -168,6 +169,7 @@ pub(crate) struct Demo {
     pub(crate) grab: Option<Grab>,
     pub(crate) log_ptr: bool,
     pub(crate) input: devices::Input,
+    pub(crate) privacy: privacy::Privacy,
     /// Mice and touchpads of a real session, so a changed setting reaches them.
     pub(crate) pointers: Vec<smithay::reexports::input::Device>,
     /// Lock after this long without input; `None` turns auto-lock off.
@@ -256,6 +258,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         snap: None,
         log_ptr: std::env::var_os("KIT_LOG_POINTER").is_some(),
         input: Default::default(),
+        privacy: privacy::Privacy::watch(),
         pointers: Vec::new(),
         idle_limit: match std::env::var("KIT_IDLE_LOCK_SECS")
             .ok()

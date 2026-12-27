@@ -166,6 +166,7 @@ impl Demo {
         let factor = self.scale();
         let scale = Scale::from(factor);
         self.cursor_elements(r, &mut out);
+        self.privacy_elements(r, &mut out);
         if self.locked {
             for l in &self.lock_surfaces {
                 out.extend(render_elements_from_surface_tree(

@@ -18,6 +18,8 @@ case "$*" in
   "set-source-mute @DEFAULT_SOURCE@ 0") rm -f "$state.mic-muted" ;;
   "set-default-sink "*) echo "$2" >"$state.sink" ;;
   "set-default-source "*) echo "$2" >"$state.source" ;;
+  "list short source-outputs") [ ! -f "$state.recording" ] || printf '7\t2\t9\tPipeWire\n' ;;
+  "list short sources") printf '1\tspeakers.monitor\tPipeWire\n2\tbuiltin-mic\tPipeWire\n' ;;
   "-f json list sinks") echo '[{"name":"speakers","description":"Speakers"},{"name":"headset","description":"Headset"}]' ;;
   "-f json list sources") echo '[{"name":"speakers.monitor","description":"Monitor of Speakers"},{"name":"builtin-mic","description":"Built-in Microphone"},{"name":"headset-mic","description":"Headset Microphone"}]' ;;
 esac
