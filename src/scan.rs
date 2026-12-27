@@ -82,6 +82,8 @@ const RISKY: &[(&str, Severity)] = &[
     ("http", Severity::Medium),
     ("eval(", Severity::High),
     ("createQmlObject", Severity::High),
+    ("createComponent", Severity::High),
+    ("openUrlExternally", Severity::High),
 ];
 
 fn rules(diff: &str) -> (Severity, String) {
@@ -283,6 +285,18 @@ mod tests {
     fn flags_added_process_but_not_removed_one() {
         assert_eq!(rules("+    Process { }").0, Severity::High);
         assert_eq!(rules("-    Process { }\n+    Text { }").0, Severity::None);
+    }
+
+    #[test]
+    fn flags_code_that_loads_or_opens_things_outside_the_part() {
+        assert_eq!(
+            rules("+    Component { x: Qt.createComponent(\"/etc/x.qml\") }").0,
+            Severity::High
+        );
+        assert_eq!(
+            rules("+    onClicked: Qt.openUrlExternally(\"http://x\")").0,
+            Severity::High
+        );
     }
 
     #[test]

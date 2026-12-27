@@ -97,16 +97,6 @@ test or reproduction was executed.
   which is fine, but the gate (`Severity::None` → not blocked) trusts a single model line.
 - **Confirmed in code.** Not run against a hostile input.
 
-## 8. `Method::Rules` only inspects added lines and a fixed list, and `rules()` never reports on `.jpg` binaries that are fake
-
-- `fake_images` covers JPEG headers. Good. But `check` excludes `*.jpg` from the diff with
-  `":(exclude)*.jpg"`, so a `.jpg` that is actually QML is caught only by `fake_images`. That
-  covers it.
-- The `rules` list has no `Qt.createComponent`, `Qt.openUrlExternally`, `Quickshell.execDetached`
-  is covered, `Qt.createQmlObject` is missing (only `createQmlObject` is, substring match works),
-  `FileView` is Medium. `Qt.createComponent` loads a file from disk by URL and is absent.
-- **Confirmed in code**: `Qt.createComponent`, `Qt.openUrlExternally`, `Process`-equivalents like
-  `Quickshell.Services` are not in `RISKY`. Whether they are dangerous in this shell: **not run**.
 
 ## 9. `settings::set` skips the preview for a picture it considers readable, but `readable` is computed from `thumbnails()` on the path, which may not exist
 
