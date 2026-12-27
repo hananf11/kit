@@ -30,12 +30,16 @@ fn font_size() -> u8 {
     14
 }
 
+/// The corner radius and bar height of a theme that names none.
+const RADIUS: u8 = 8;
+const BAR_HEIGHT: u8 = 30;
+
 fn radius() -> u8 {
-    8
+    RADIUS
 }
 
 fn bar_height() -> u8 {
-    30
+    BAR_HEIGHT
 }
 
 fn danger_colour() -> String {

@@ -11,5 +11,6 @@ RUN dnf install -y --setopt=install_weak_deps=False \
       quickshell kitty libnotify NetworkManager grim dbus-daemon dbus-tools \
       mesa-dri-drivers mesa-libEGL mesa-libgbm libglvnd-egl libinput libseat \
       libwayland-client libwayland-egl google-noto-sans-fonts \
+      ImageMagick \
     && dnf clean all
 WORKDIR /kit

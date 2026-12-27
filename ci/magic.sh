@@ -9,7 +9,8 @@ cd "$(dirname "$0")/.."
 # size is that small on purpose, and they are counted, indexes and offsets).
 pattern='\b(width|height|radius|spacing|interval|pixelSize|margins\.\w+|anchors\.\w+Margin)\s*:\s*(?!Theme\.)(?!0\b)(?!1\b)(?!2\b)\d+(\.\d+)?\s*$'
 
-found=$(rg --no-heading -n --pcre2 "$pattern" parts --glob '*.qml' || true)
+# grep rather than rg, which CI's machines do not have.
+found=$(grep -rnP --include='*.qml' "$pattern" parts || true)
 # Only the file and the text, not the line number, so the baseline survives moving code.
 current=$(sed -E 's/^([^:]+):[0-9]+:/\1: /' <<<"$found" || true)
 

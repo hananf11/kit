@@ -353,7 +353,11 @@ def click_headphones(desktop):
 
 @then("Kit asks the Bluetooth tool to connect to Headphones")
 def asked_connect(desktop):
-    wait("the connect", lambda: desktop.asked("bluetoothctl connect 41:42:43:44:45:46"), 10)
+    wait(
+        "the connect",
+        lambda: desktop.asked("bluetoothctl connect 41:42:43:44:45:46"),
+        10,
+    )
 
 
 @given("Headphones is connected")
@@ -370,6 +374,9 @@ def click_connected_headphones(desktop):
 
 
 @then("Kit asks the Bluetooth tool to disconnect Headphones")
-def asked_disconnect(desktop):
-    wait("the disconnect", lambda: desktop.asked("bluetoothctl disconnect 41:42:43:44:45:46"), 10)
-
+def asked_headphones_off(desktop):
+    wait(
+        "the disconnect",
+        lambda: desktop.asked("bluetoothctl disconnect 41:42:43:44:45:46"),
+        10,
+    )

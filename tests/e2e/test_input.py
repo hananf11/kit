@@ -105,9 +105,23 @@ def tap_is_off(desktop):
     # The switch is accent-coloured when on and surface-coloured when off, so the mean brightness
     # of its box tells the two apart. Read from the screen: the bug is that the screen lags the save.
     brightness = subprocess.run(
-        ["magick", str(desktop.screenshot()), "-crop", TAP_SWITCH, "+repage", "-colorspace", "gray",
-         "-format", "%[fx:mean]", "info:"],
-        capture_output=True, text=True, check=True,
+        [
+            "magick",
+            str(desktop.screenshot()),
+            "-crop",
+            TAP_SWITCH,
+            "+repage",
+            "-colorspace",
+            "gray",
+            "-format",
+            "%[fx:mean]",
+            "info:",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout
     on = float(brightness) > 0.5
-    assert not on, f"the tap switch still shows on after it was turned off ({brightness})"
+    assert not on, (
+        f"the tap switch still shows on after it was turned off ({brightness})"
+    )

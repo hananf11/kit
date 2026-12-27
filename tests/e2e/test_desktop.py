@@ -146,7 +146,9 @@ def pill_left(path):
     # colour. The harness already reads pixels with ImageMagick, so this does too.
     out = subprocess.run(
         ["magick", str(path), "-crop", WORKSPACE_ROW, "+repage", "txt:-"],
-        capture_output=True, text=True, check=True,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout
     columns = {}
     for line in out.splitlines()[1:]:
@@ -156,7 +158,9 @@ def pill_left(path):
             continue
         x = int(position.split(",")[0])
         # The sRGB triple is 8-bit; the hex that follows it is 16-bit per channel.
-        r, g, b = (int(v) for v in rest.split("srgb(", 1)[1].split(")", 1)[0].split(","))
+        r, g, b = (
+            int(v) for v in rest.split("srgb(", 1)[1].split(")", 1)[0].split(",")
+        )
         if r > 220 and 160 < g < 200 and b < 130:
             columns[x] = columns.get(x, 0) + 1
     xs = sorted(x for x, n in columns.items() if n >= 10)
@@ -183,4 +187,6 @@ def passes_between(frames):
     lefts = [x for x in lefts if x is not None]
     first, last = lefts[0], lefts[-1]
     assert last > first, f"indicator did not move: {lefts}"
-    assert any(first < x < last for x in lefts), f"indicator jumped without passing between: {lefts}"
+    assert any(first < x < last for x in lefts), (
+        f"indicator jumped without passing between: {lefts}"
+    )
