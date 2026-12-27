@@ -74,8 +74,11 @@ trait Bgra {
 
 impl Bgra for xcursor::parser::Image {
     fn pixels_rgba_to_bgra(&self) -> Vec<u8> {
+        // The remainder of a truncated image is dropped, as chunks_exact did.
         self.pixels_rgba
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .flat_map(|p| [p[2], p[1], p[0], p[3]])
             .collect()
     }
