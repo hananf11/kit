@@ -106,8 +106,8 @@ impl Demo {
                 GrabKind::Move => {
                     // The whole title bar stays on screen, so a window cannot be lost.
                     let screen = self.geometry(self.screen_at(p));
-                    x = (x + dx).clamp(0, (self.span() - w).max(0));
-                    y = (y + dy).clamp(0, (screen.size.h - TITLE).max(0));
+                    x = (x + dx).clamp(0, (self.extent().w - w).max(0));
+                    y = (y + dy).clamp(screen.loc.y, screen.loc.y + (screen.size.h - TITLE).max(0));
                 }
                 GrabKind::Resize { l, r, b } => {
                     if r {

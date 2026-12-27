@@ -41,3 +41,16 @@ Feature: More than one monitor
     And I ask for the bar on the main screen only
     Then only the second screen has a bar
     And the volume level shows on the second screen
+
+  Scenario: screens can be rearranged
+    Given a desktop with one screen
+    When a second monitor is plugged in
+    And I open a terminal on the second screen
+    And I move the second screen to the left of the first
+    Then the second screen's window is on the left
+
+  Scenario: dragging a screen in settings rearranges them
+    Given a desktop with one screen
+    When a second monitor is plugged in
+    And I drag the second screen to the left in settings
+    Then the second screen is on the left

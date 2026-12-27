@@ -14,28 +14,15 @@ Column {
     Label {
         width: parent.width
         wrapMode: Text.Wrap
-        text: view.app.screens.length > 1 ? "Screens \u00b7 the highlighted one is the main screen. Click another to change it." : "Screen"
+        text: view.app.screens.length > 1 ? "Drag the screens to match your desk. Click one to make it the main screen." : "Screen"
     }
-    Flow {
+    ScreenLayout {
         width: parent.width
-        spacing: Theme.space
-        Repeater {
-            model: view.app.screens
-            Choice {
-                busy: view.app.busy
-                required property var modelData
-                required property int index
-                // Short enough for a narrow window.
-                text: (index + 1) + "  " + modelData.name + "  " + modelData.height + "p"
-                selected: modelData.main && view.app.screens.length > 1
-                onPicked: if (view.app.screens.length > 1)
-                    view.app.run(["main-screen", modelData.name], "main screen")
-            }
-        }
-        Choice {
-            text: "Identify"
-            onPicked: Quickshell.execDetached([view.app.kit, "identify"])
-        }
+        app: view.app
+    }
+    Choice {
+        text: "Identify"
+        onPicked: Quickshell.execDetached([view.app.kit, "identify"])
     }
     Row {
         visible: view.app.screens.length > 1 || view.barOnMain

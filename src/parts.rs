@@ -154,6 +154,10 @@ pub const BUILTINS: &[(&str, &[File])] = &[
             ),
             ("Label.qml", include_bytes!("../parts/settings/Label.qml")),
             (
+                "ScreenLayout.qml",
+                include_bytes!("../parts/settings/ScreenLayout.qml"),
+            ),
+            (
                 "DisplayPage.qml",
                 include_bytes!("../parts/settings/DisplayPage.qml"),
             ),

@@ -1,6 +1,7 @@
 //! Proof-of-concept Kit compositor on Smithay (rev 8a27023), run nested via the winit backend.
 //! Floats windows centred, Alt+Left/Right snap, Alt+Enter kitty, Alt+Q close, compositor-drawn dusk
 //! title bars, wlr layer-shell, ext-foreign-toplevel-list and ext-session-lock.
+mod arrange;
 mod control;
 mod cursor;
 mod devices;

@@ -36,6 +36,14 @@ enum Command {
     Scale { factor: String },
     /// Make a screen the main one, by its name, such as eDP-1
     MainScreen { name: String },
+    /// Move a screen, in logical pixels from the top left of the arrangement
+    ScreenPlace {
+        name: String,
+        #[arg(allow_hyphen_values = true)]
+        x: i32,
+        #[arg(allow_hyphen_values = true)]
+        y: i32,
+    },
     /// Show each screen's number and name on it
     Identify,
     /// Set a keyboard or touchpad setting, such as layout gb or tap off
@@ -168,6 +176,9 @@ fn in_session(command: &Command) -> Option<Result<()>> {
         Command::Scale { factor } => run::request(&["scale", factor]),
         Command::MainScreen { name } => run::request(&["main-screen", name]),
         Command::Identify => run::request(&["identify"]),
+        Command::ScreenPlace { name, x, y } => {
+            run::request(&["screen-place", name, &x.to_string(), &y.to_string()])
+        }
         Command::Menu => run::request(&["menu"]),
         Command::StatusWidth { pixels } => number("status-width", *pixels),
         Command::Input { key, value } => run::request(&["input", key, value]),
@@ -215,6 +226,7 @@ fn main() -> Result<()> {
         | Command::Scale { .. }
         | Command::MainScreen { .. }
         | Command::Identify
+        | Command::ScreenPlace { .. }
         | Command::Menu
         | Command::Watch
         | Command::Workspace { .. }

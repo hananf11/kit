@@ -125,7 +125,7 @@ impl Demo {
         if !self.animate {
             return;
         }
-        let width = f64::from(self.span());
+        let width = f64::from(self.extent().w);
         let side = if forward { 1.0 } else { -1.0 };
         let workspace = self.workspace;
         for window in self.windows.iter_mut().filter(|w| !w.minimised) {

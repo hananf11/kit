@@ -1,5 +1,9 @@
 # settings changes
 
+## 0.4.0
+
+Display shows the screens as they stand; drag to arrange them, click to choose the main one.
+
 ## 0.3.0
 
 Display: identify the screens, choose the main one, and show the bar on it only.

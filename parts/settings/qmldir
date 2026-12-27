@@ -1,4 +1,5 @@
 Thumbnail 1.0 Thumbnail.qml
+ScreenLayout 1.0 ScreenLayout.qml
 Choice 1.0 Choice.qml
 Pictures 1.0 Pictures.qml
 Label 1.0 Label.qml

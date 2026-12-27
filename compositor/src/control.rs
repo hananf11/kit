@@ -1,7 +1,7 @@
 //! Workspaces, and the socket the shell and `kit` talk to.
 //!
 //! One request per connection, ending in a newline; words are separated by NUL:
-//! `lock`, `logout`, `menu`, `volume up|down|mute|mic-mute`, `watch`, `scale FACTOR`, `input KEY VALUE`, `status-width PIXELS`, `monitor plug|unplug` (nested only), `main-screen NAME`, `identify`, `workspace N`, `move N`, `focus ID`, `present APP`, `close ID`, `spawn PROGRAM ARGS..`.
+//! `lock`, `logout`, `menu`, `volume up|down|mute|mic-mute`, `watch`, `scale FACTOR`, `input KEY VALUE`, `status-width PIXELS`, `monitor plug|unplug` (nested only), `main-screen NAME`, `screen-place NAME X Y`, `identify`, `workspace N`, `move N`, `focus ID`, `present APP`, `close ID`, `spawn PROGRAM ARGS..`.
 //! `watch` keeps the connection open and sends a line of JSON whenever something changes.
 
 use std::{
@@ -87,19 +87,28 @@ impl Demo {
                 )
             })
             .collect();
-        // Left to right, as they are numbered for the user.
+        // Left to right, then top to bottom, as they are numbered for the user.
         let main = self.main_index();
-        let screens: Vec<String> = self
-            .screens
+        let mut order: Vec<usize> = (0..self.screens.len()).collect();
+        order.sort_by_key(|&i| {
+            let at = self.geometry(i).loc;
+            (at.x, at.y)
+        });
+        let screens: Vec<String> = order
             .iter()
-            .enumerate()
-            .map(|(i, s)| {
+            .map(|&i| {
+                let s = &self.screens[i];
                 let size = s.output.current_mode().map(|m| m.size).unwrap_or_default();
+                let at = self.geometry(i);
                 format!(
-                    r#"{{"name":{},"width":{},"height":{},"main":{}}}"#,
+                    r#"{{"name":{},"width":{},"height":{},"x":{},"y":{},"logicalWidth":{},"logicalHeight":{},"main":{}}}"#,
                     quote(&s.output.name()),
                     size.w,
                     size.h,
+                    at.loc.x,
+                    at.loc.y,
+                    at.size.w,
+                    at.size.h,
                     i == main
                 )
             })
@@ -205,6 +214,16 @@ impl Demo {
                     return;
                 }
                 self.publish();
+            }
+            ("screen-place", _) => {
+                // NAME X Y
+                let [_, name, x, y] = words[..] else { return };
+                let (Ok(x), Ok(y)) = (x.parse::<i32>(), y.parse::<i32>()) else {
+                    return;
+                };
+                if !self.choose_place(name, (x, y).into()) {
+                    return;
+                }
             }
             ("identify", _) => self.send(r#"{"event":"identify"}"#),
             ("logout", _) => self.signal.stop(),

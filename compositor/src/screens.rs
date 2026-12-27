@@ -10,6 +10,26 @@ use smithay::{
 
 use crate::Demo;
 
+fn places_file() -> Option<std::path::PathBuf> {
+    Some(crate::scale::saved()?.with_file_name("screens"))
+}
+
+/// Each screen's name and place, as the user arranged them.
+fn saved_places() -> Vec<(String, Point<i32, Logical>)> {
+    let text = places_file()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .unwrap_or_default();
+    text.lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            let name = words.next()?.to_owned();
+            let x = words.next()?.parse().ok()?;
+            let y = words.next()?.parse().ok()?;
+            Some((name, (x, y).into()))
+        })
+        .collect()
+}
+
 fn main_file() -> Option<std::path::PathBuf> {
     Some(crate::scale::saved()?.with_file_name("main-screen"))
 }
@@ -127,21 +147,86 @@ impl Demo {
         zone
     }
 
-    /// The width of all the screens together.
-    pub(crate) fn span(&self) -> i32 {
-        let last = self.geometry(self.screens.len() - 1);
-        last.loc.x + last.size.w
+    /// The right and bottom ends of all the screens together.
+    pub(crate) fn extent(&self) -> Size<i32, Logical> {
+        let all = (0..self.screens.len()).map(|i| self.geometry(i));
+        all.fold(Size::default(), |most: Size<i32, Logical>, g| {
+            (
+                most.w.max(g.loc.x + g.size.w),
+                most.h.max(g.loc.y + g.size.h),
+            )
+                .into()
+        })
     }
 
-    /// Sets the screens side by side, in the order they came.
+    /// Puts the screens where the user left them, or side by side in the order they came.
     pub(crate) fn place_screens(&mut self) {
+        let saved = saved_places();
+        let mut wanted: Vec<Rectangle<i32, Logical>> =
+            (0..self.screens.len()).map(|i| self.geometry(i)).collect();
+        let known: Vec<Option<Point<i32, Logical>>> = self
+            .screens
+            .iter()
+            .map(|screen| {
+                let name = screen.output.name();
+                saved.iter().find(|p| p.0 == name).map(|p| p.1)
+            })
+            .collect();
+        // A half-remembered arrangement would leave the newcomer anywhere, so use a row.
+        let all_known = known.iter().all(Option::is_some);
         let mut x = 0;
-        for i in 0..self.screens.len() {
+        for (screen, known) in wanted.iter_mut().zip(known) {
+            screen.loc = known.filter(|_| all_known).unwrap_or((x, 0).into());
+            x += screen.size.w;
+        }
+        self.move_screens(&wanted, self.main_index());
+    }
+
+    fn move_screens(&mut self, wanted: &[Rectangle<i32, Logical>], first: usize) {
+        for (i, loc) in crate::arrange::settle(wanted, first)
+            .into_iter()
+            .enumerate()
+        {
+            let by = loc - self.screens[i].output.current_location();
+            for window in self.windows.iter_mut().filter(|w| w.screen == i) {
+                window.frame.loc += by;
+            }
             self.screens[i]
                 .output
-                .change_current_state(None, None, None, Some((x, 0).into()));
-            x += self.geometry(i).size.w;
+                .change_current_state(None, None, None, Some(loc));
         }
+    }
+
+    /// Moves a screen to where the user dropped it, and remembers where they all are.
+    pub(crate) fn choose_place(&mut self, name: &str, at: Point<i32, Logical>) -> bool {
+        let mut wanted: Vec<Rectangle<i32, Logical>> =
+            (0..self.screens.len()).map(|i| self.geometry(i)).collect();
+        let Some(moved) = self.screens.iter().position(|s| s.output.name() == name) else {
+            return false;
+        };
+        wanted[moved].loc = at;
+        // The others stay put, and the one that moved settles against them.
+        self.move_screens(&wanted, if moved == 0 { 1 } else { 0 });
+        let places: String = self
+            .screens
+            .iter()
+            .map(|s| {
+                let at = s.output.current_location();
+                format!("{} {} {}\n", s.output.name(), at.x, at.y)
+            })
+            .collect();
+        eprintln!("kit-compositor: screen {name} moved");
+        if let Some(path) = places_file() {
+            let written = path
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|()| std::fs::write(&path, places));
+            if let Err(err) = written {
+                eprintln!("kit-compositor: cannot remember where the screens are: {err}");
+            }
+        }
+        self.layout();
+        true
     }
 
     /// Nested in another desktop, the screens are equal slices of the one window.
@@ -187,7 +272,6 @@ impl Demo {
         if self.screens.len() < 2 || i >= self.screens.len() {
             return false;
         }
-        let width = self.geometry(i).size.w;
         let gone = self.screens.remove(i);
         {
             let mut map = layer_map_for_output(&gone.output);
@@ -198,14 +282,14 @@ impl Demo {
             }
         }
         self.lock_surfaces.retain(|(_, o)| *o != gone.output);
+        let home = self.screens[0].output.current_location();
         for window in &mut self.windows {
             if window.screen == i {
                 // A window placed by hand keeps its place on the screen it lands on.
-                window.frame.loc.x -= gone.output.current_location().x;
+                window.frame.loc += home - gone.output.current_location();
                 window.screen = 0;
             } else if window.screen > i {
                 window.screen -= 1;
-                window.frame.loc.x -= width;
             }
         }
         self.dh.disable_global::<Demo>(gone.global);

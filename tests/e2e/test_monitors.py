@@ -17,6 +17,8 @@ WALLPAPERS = ("300x200+170+300", "300x200+810+300")
 BARE = "#221F2B"
 # The background of the dusk theme, which the cards are tinted with.
 BARE_CARD = "#221F2B"
+# A screen box that is not the main one: the theme's surface colour.
+SURFACE = "#35303F"
 # The dusk accent.
 FILL = "#F6B76B"
 
@@ -186,3 +188,36 @@ def volume(desktop):
     # The filled part of its bar. The pop-up itself is see-through, so its colour is not fixed.
     wait("the level", lambda: desktop.pixels(FILL, second) > 100)
     assert desktop.pixels(FILL, first) == 0
+
+
+@when("I move the second screen to the left of the first")
+def move_left(desktop):
+    desktop.kit("screen-place", "second", "-640", "0")
+    wait("the move", lambda: desktop.logged("screen second moved"))
+
+
+@then("the second screen's window is on the left")
+def window_left(desktop):
+    wait("the window to travel with its screen", lambda: window(desktop)[0] < HALF)
+
+
+@when("I drag the second screen to the left in settings")
+def drag_in_settings(desktop):
+    desktop.press("KEY_LEFTALT", "KEY_S")
+    wait("the settings window", lambda: window(desktop), 30)
+    wait("it to settle", desktop.settled, 30)
+    # The Display page, then the second box dragged well past the first.
+    desktop.click(188, 277)
+    wait("the page", desktop.settled, 30)
+    box = desktop.find(SURFACE, "180x150+305+320", 500)
+    desktop.drag(box, (box[0] - 120, box[1]))
+
+
+@then("the second screen is on the left")
+def second_left(desktop):
+    wait("the move", lambda: desktop.logged("screen second moved"))
+    desktop.kit("identify")
+    places = desktop.dir / "trial" / "screens"
+    wait("the places", places.exists)
+    where = dict(line.split()[:2] for line in places.read_text().splitlines())
+    assert int(where["second"]) < int(where["winit"])
