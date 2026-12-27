@@ -36,6 +36,14 @@ FloatingWindow {
     property var options: ({})
     property string status: ""
     property string page: Quickshell.env("KIT_PAGE") || "Appearance"
+    // Opening Settings again while it is open turns to the page asked for.
+    FileView {
+        path: Quickshell.env("KIT_REQUEST") || ""
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: if (text() !== "")
+            root.page = text()
+    }
     // A part's settings are on its own page, except the two that are about looks.
     function pageOf(part) {
         return part === "wallpaper" || part === "bar" || part === "motion" ? "Appearance" : part[0].toUpperCase() + part.slice(1);

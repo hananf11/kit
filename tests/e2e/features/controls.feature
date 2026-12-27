@@ -50,3 +50,8 @@ Feature: Controls in the status menu and settings
       | kind       | device             |
       | output     | headset            |
       | microphone | headset microphone |
+
+  Scenario: there is only ever one settings window
+    Given a desktop with settings open
+    When I open settings again
+    Then the same window comes back

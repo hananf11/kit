@@ -10,8 +10,10 @@ Column {
     id: root
     // The microphone rather than the speakers.
     property bool input: false
-    // Lists the devices under the slider.
+    // Offers a choice of device under the slider.
     property bool devices: false
+    property bool choosing: false
+    readonly property var chosen: sinks.find(d => d.name === current) ?? null
     readonly property string kind: input ? "source" : "sink"
     readonly property string standard: input ? "@DEFAULT_SOURCE@" : "@DEFAULT_SINK@"
     property bool available: false
@@ -101,32 +103,62 @@ Column {
             root.pactl(["set-" + root.kind + "-mute", root.standard, "toggle"]);
         }
     }
+    // A dropdown: the device in use, with the others under it once clicked.
+    component Device: Rectangle {
+        property alias label: name.text
+        property alias arrow: caret.source
+        signal picked
+        width: root.width
+        height: 36
+        radius: Theme.radius
+        color: hover.containsMouse ? Theme.surface : "transparent"
+        Text {
+            id: name
+            x: Theme.space * 1.5
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - 2 * x - 24
+            elide: Text.ElideRight
+            color: Theme.text
+            font.family: Theme.font
+            font.pixelSize: Theme.fontSize
+        }
+        Image {
+            id: caret
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.space * 1.5
+            anchors.verticalCenter: parent.verticalCenter
+            width: 14
+            height: 14
+            sourceSize: Qt.size(14, 14)
+        }
+        MouseArea {
+            id: hover
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: parent.picked()
+        }
+    }
+    Device {
+        visible: root.devices && root.chosen !== null
+        border.width: 1
+        border.color: Theme.surface
+        label: root.chosen?.description ?? ""
+        arrow: Icons.url(root.choosing ? "caret-up" : "caret-down", Theme.muted)
+        onPicked: root.choosing = !root.choosing
+    }
     Repeater {
-        model: root.devices ? root.sinks : []
-        Rectangle {
-            id: row
+        model: root.devices && root.choosing ? root.sinks : []
+        Device {
             required property var modelData
-            readonly property bool chosen: modelData.name === root.current
-            width: root.width
-            height: 36
-            radius: Theme.radius
-            color: chosen || hover.containsMouse ? Theme.surface : "transparent"
-            Text {
-                x: Theme.space * 1.5
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - 2 * x
-                elide: Text.ElideRight
-                text: row.modelData.description + (row.chosen ? "  (in use)" : "")
-                color: Theme.text
-                font.family: Theme.font
-                font.pixelSize: Theme.fontSize
-            }
-            MouseArea {
-                id: hover
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.pactl(["set-default-" + root.kind, row.modelData.name])
+            label: modelData.description
+            // The one in use is ticked.
+            arrow: modelData.name === root.current ? Icons.url("check", Theme.accent) : ""
+            onPicked: {
+                root.current = modelData.name;
+                root.pactl(["set-default-" + root.kind, modelData.name]);
+                // Last: closing the list destroys the row running this.
+                root.choosing = false;
             }
         }
     }

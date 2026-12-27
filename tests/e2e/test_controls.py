@@ -93,8 +93,8 @@ CHANGES |= {
     "use the headset": "pactl set-default-sink headset",
     "use the headset microphone": "pactl set-default-source headset-mic",
 }
-# The second row of each list on the sound page.
-SECOND = {"output": (700, 391), "microphone": (700, 550)}
+# Each dropdown on the sound page, and its second choice once open.
+DROPDOWN = {"output": ((700, 355), (700, 427)), "microphone": ((700, 478), (700, 550))}
 
 
 @when("I click the microphone")
@@ -119,4 +119,30 @@ def second(desktop, kind):
     desktop.click(350, 302)
     wait("the devices", lambda: desktop.asked("list sources"), 15)
     wait("the page to settle", desktop.settled)
-    desktop.click(*SECOND[kind])
+    closed, second = DROPDOWN[kind]
+    desktop.click(*closed)
+    time.sleep(1)
+    desktop.click(*second)
+
+
+@given("a desktop with settings open", target_fixture="empty")
+def already(desktop):
+    empty = desktop.screenshot()
+    desktop.press("KEY_LEFTALT", "KEY_S")
+    wait("the settings window", lambda: desktop.logged("window at"), 30)
+    time.sleep(2)
+    return empty
+
+
+@when("I open settings again")
+def again(desktop):
+    desktop.press("KEY_LEFTALT", "KEY_S")
+
+
+@then("the same window comes back")
+def one(desktop, empty):
+    wait("the window to come forward", lambda: desktop.logged("kit-compositor: presented"), 15)
+    time.sleep(3)
+    # Closing one window leaves none.
+    desktop.press("KEY_LEFTALT", "KEY_Q")
+    wait("an empty desktop", lambda: desktop.difference(empty, desktop.screenshot(), "600x400+340+200") < 3000, 15)

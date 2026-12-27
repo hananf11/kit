@@ -14,7 +14,12 @@ Row {
     spacing: Theme.space
     readonly property string kit: Quickshell.env("KIT_BIN") || "kit"
 
-    property bool powerOpen: false
+    // The one section of the menu that is open: "power", a control's address or none.
+    property string section: ""
+    function toggle(name) {
+        root.section = root.section === name ? "" : name;
+        root.confirming = "";
+    }
     property string confirming: ""
     function power(action, command) {
         if ((action === "Restart" || action === "Shut down") && root.confirming !== action) {
@@ -150,7 +155,7 @@ Row {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: {
-                root.powerOpen = false;
+                root.section = "";
                 root.confirming = "";
                 popup.visible = !popup.visible;
             }
@@ -165,11 +170,18 @@ Row {
         property alias label: name.text
         property string value: ""
         property alias icon: mark.name
+        // What a click does, which decides how the row looks: "act" at once, "open" a window,
+        // "expand" below, or "info" for nothing at all.
+        property string kind: "act"
+        property bool expanded: false
+        readonly property bool clickable: kind !== "info"
+        readonly property string arrow: kind === "open" ? "caret-right"
+            : kind !== "expand" ? "" : expanded ? "caret-up" : "caret-down"
         signal picked
         width: parent.width
         height: 36
         radius: Theme.radius
-        color: hover.containsMouse ? Theme.surface : "transparent"
+        color: clickable && hover.containsMouse ? Theme.surface : "transparent"
         Icon {
             id: mark
             x: Theme.space * 1.5
@@ -179,13 +191,23 @@ Row {
             id: name
             x: mark.x + mark.width + Theme.space * 1.5
             anchors.verticalCenter: parent.verticalCenter
-            color: Theme.text
+            color: entry.clickable ? Theme.text : Theme.muted
             font.family: Theme.font
             font.pixelSize: Theme.fontSize
         }
-        Text {
+        Icon {
+            id: caret
             anchors.right: parent.right
             anchors.rightMargin: Theme.space * 1.5
+            anchors.verticalCenter: parent.verticalCenter
+            visible: name !== ""
+            name: entry.arrow
+            tint: Theme.muted
+            size: 14
+        }
+        Text {
+            anchors.right: caret.visible ? caret.left : parent.right
+            anchors.rightMargin: caret.visible ? Theme.space : Theme.space * 1.5
             anchors.verticalCenter: parent.verticalCenter
             width: Math.min(implicitWidth, parent.width * 0.55)
             elide: Text.ElideRight
@@ -197,6 +219,7 @@ Row {
         MouseArea {
             id: hover
             anchors.fill: parent
+            enabled: entry.clickable
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: entry.picked()
@@ -248,25 +271,55 @@ Row {
                         icon: network.icon
                         label: network.connected !== "" ? network.connected : "Not connected"
                         value: "Networks"
+                        kind: "open"
                         onPicked: root.settings_("Network")
                     }
                     Repeater {
                         id: extra
                         model: Controls.list
-                        Loader {
+                        // One row each, whatever the control holds; it cannot take over the menu.
+                        Column {
+                            id: quick
                             required property url modelData
+                            readonly property var item: held.item
+                            readonly property bool open: root.section === String(modelData)
                             width: list.width
-                            source: modelData
+                            visible: item?.available ?? false
+
+                            Entry {
+                                icon: quick.item?.icon ?? ""
+                                label: quick.item?.title ?? ""
+                                value: quick.item?.summary ?? ""
+                                kind: "expand"
+                                expanded: quick.open
+                                onPicked: root.toggle(String(quick.modelData))
+                            }
+                            Flickable {
+                                width: parent.width
+                                // About four items; the part of the next one shows there is more.
+                                height: quick.open ? Math.min(contentHeight, 216) : 0
+                                visible: quick.open
+                                contentHeight: held.height
+                                boundsBehavior: Flickable.StopAtBounds
+                                clip: true
+                                Loader {
+                                    id: held
+                                    width: parent.width
+                                    source: quick.modelData
+                                }
+                            }
                         }
                     }
                     Entry {
                         visible: root.hasBattery
                         label: "Battery"
+                        kind: "info"
                         icon: root.batteryIcon
                         value: root.batteryText
                     }
                     Entry {
                         label: "Settings"
+                        kind: "open"
                         icon: "gear"
                         onPicked: root.settings_("")
                     }
@@ -281,14 +334,13 @@ Row {
                     Entry {
                         icon: "power"
                         label: "Power"
-                        value: root.powerOpen ? "Hide" : "Sleep, restart, shut down"
-                        onPicked: {
-                            root.powerOpen = !root.powerOpen;
-                            root.confirming = "";
-                        }
+                        value: root.section === "power" ? "" : "Sleep, restart, shut down"
+                        kind: "expand"
+                        expanded: root.section === "power"
+                        onPicked: root.toggle("power")
                     }
                     Repeater {
-                        model: root.powerOpen ? [
+                        model: root.section === "power" ? [
                             { name: "Sleep", run: ["systemctl", "suspend"] },
                             { name: "Restart", run: ["systemctl", "reboot"] },
                             { name: "Shut down", run: ["systemctl", "poweroff"] },

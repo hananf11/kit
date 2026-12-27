@@ -17,7 +17,10 @@ Warm, friendly and calm. The shell should be quieter than the apps on screen.
 - **Icons:** Phosphor, fill weight (bold where only a line reads well), from `parts/icons`, tinted by the theme.
 - **Bar:** clock left, workspaces centre, status right, with percentages beside sound and battery.
 - **Settings:** a sidebar with one page per area. On/off is a switch. "Reset" appears only after a change.
-- **Power:** expands inside the status menu; restart and shut down ask twice.
+- **The look says what a click does:** a caret right opens a window, a caret down or up opens and closes a section, no caret acts at once. Information that does nothing is muted, with no hover and no pointing hand. The same look never means two things.
+- **Choosing one of several** (an audio device) is a dropdown: the current one with a caret, the others below on click, the one in use ticked.
+- **Menus stay short:** a control gets one row when closed. Its details open below on click, only one section is open at a time, and an open section scrolls after about four items. The menu draws the row and limits the height, so a new control cannot break this.
+- **Power:** such a section; restart and shut down ask twice.
 - **Notifications:** bottom right, clear of window buttons.
 - **Lock screen:** light text on the darkened photo in every theme (`Theme.onPhoto`).
 - **Keyboard:** anything focusable shows a ring.

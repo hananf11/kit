@@ -1,7 +1,7 @@
 //! Workspaces, and the socket the shell and `kit` talk to.
 //!
 //! One request per connection, ending in a newline; words are separated by NUL:
-//! `lock`, `logout`, `menu`, `watch`, `scale FACTOR`, `workspace N`, `move N`, `focus ID`, `close ID`, `spawn PROGRAM ARGS..`.
+//! `lock`, `logout`, `menu`, `watch`, `scale FACTOR`, `workspace N`, `move N`, `focus ID`, `present APP`, `close ID`, `spawn PROGRAM ARGS..`.
 //! `watch` keeps the connection open and sends a line of JSON whenever something changes.
 
 use std::{
@@ -141,6 +141,17 @@ impl Demo {
             ("workspace", Some(n)) if n >= 1 => self.switch_workspace(n - 1),
             ("move", Some(n)) if n >= 1 => self.move_to_workspace(n - 1),
             ("focus", Some(id)) => self.focus_window(id as u32),
+            // A window of Kit's own, by the title it gives itself.
+            ("present", _) => {
+                let wanted = format!("Kit {}", words.get(1).copied().unwrap_or_default());
+                let found = self.windows.iter().find(|w| {
+                    w.window.toplevel().is_some_and(|t| Demo::title_of(t).0.eq_ignore_ascii_case(&wanted))
+                });
+                if let Some(id) = found.map(|w| w.id) {
+                    self.focus_window(id);
+                    eprintln!("kit-compositor: presented");
+                }
+            }
             ("close", Some(id)) => {
                 if let Some(t) = self.windows.iter().find(|w| w.id == id as u32).and_then(|w| w.window.toplevel()) {
                     t.send_close();

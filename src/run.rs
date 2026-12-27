@@ -136,11 +136,28 @@ pub fn open(store: &Store, part: &str) -> Result<()> {
     if !file.is_file() {
         bail!("{part} is not an app; try `kit open settings`");
     }
+    // The page asked for, which a window already open watches.
+    let request = store.data.join(format!("{part}.page"));
+    fs::write(&request, std::env::var("KIT_PAGE").unwrap_or_default())?;
+    // Held while the app runs, and freed by the system even if it crashes.
+    let running = File::create(store.data.join(format!("{part}.lock")))?;
+    match running.try_lock() {
+        Ok(()) => {}
+        Err(fs::TryLockError::WouldBlock) => {
+            // Outside a Kit session there is no one to ask; the window is still the only one.
+            if compositor(&["present", part]).is_err() {
+                eprintln!("kit: {part} is already open");
+            }
+            return Ok(());
+        }
+        Err(fs::TryLockError::Error(error)) => return Err(error.into()),
+    }
     let status = Command::new("quickshell")
         .arg("-p")
         .arg(file)
         .env("KIT_BIN", std::env::current_exe()?)
         .env("KIT_LIVE", store.data.join("live.json"))
+        .env("KIT_REQUEST", &request)
         .env("QS_ICON_THEME", icon_theme())
         .status()
         .context("could not start quickshell; is it installed?")?;

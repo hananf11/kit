@@ -7,6 +7,11 @@ import "../icons/icons.js" as Icons
 // Drives that can be taken out, through lsblk and udisks. A drive is never forced.
 Column {
     id: root
+    // What a quick control tells the menu, which draws the row and opens the rest below it.
+    readonly property bool available: drives.length > 0
+    readonly property string title: "Drives"
+    readonly property string icon: "eject"
+    readonly property string summary: drives.length + " connected"
     // Shown in the bar while there is something to eject.
     readonly property string indicator: drives.some(d => root.done.indexOf(d.path) < 0) ? "usb" : ""
     property var drives: []
@@ -15,7 +20,6 @@ Column {
     property string working: ""
     property string failed: ""
     property string problem: ""
-    visible: drives.length > 0
 
     function all(device) {
         return [device].concat(...(device.children ?? []).map(root.all));
@@ -30,7 +34,7 @@ Column {
         // An empty card reader or disc tray has no size.
         return (d.type === "disk" || d.type === "rom") && outside && d.size !== "0B" && !root.inUseBySystem(d);
     }
-    function title(d) {
+    function label(d) {
         const labels = root.all(d).map(c => c.label).filter(l => l);
         return labels.length > 0 ? labels.join(", ") : d.model ? d.model.trim()
             : d.tran === "mmc" ? "SD card" : d.type === "rom" ? "Disc" : "Drive";
@@ -124,7 +128,7 @@ Column {
                 Text {
                     width: parent.width
                     elide: Text.ElideRight
-                    text: root.title(row.modelData)
+                    text: root.label(row.modelData)
                     color: Theme.text
                     font.family: Theme.font
                     font.pixelSize: Theme.fontSize
