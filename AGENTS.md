@@ -70,6 +70,7 @@ Never bypass them with `--no-verify`. CI (`.github/workflows/ci.yml`) also runs 
 
 - Work in this checkout, on `main`. No worktrees or side copies: the user runs what is here.
 - Land small changes as soon as they pass `scripts/test --changed`, one at a time; CI runs everything.
+- Commit as you go: one commit per finished change, made right after it is checked, not saved up for the end. Stage only your own files, since the tree may hold other unstaged work.
 
 ## Do not
 
