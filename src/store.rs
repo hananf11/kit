@@ -1,7 +1,8 @@
 //! On-disk state. `repo` holds the user's parts, `upstream` the built-ins as shipped, and each
 //! generation is an immutable build of the shell that `current` points at.
 
-use crate::parts::{BUILTINS, assemble, check_name, write_builtins};
+use crate::files::{copy_dir, write_atomic};
+use crate::parts::{BUILTINS, assemble, check_name, live, write_builtins};
 use crate::settings::Values;
 use crate::theme::{self, Choice, Theme};
 use anyhow::{Context, Result, bail};
@@ -82,34 +83,6 @@ pub fn git_bytes(dir: &Path, args: &[&str]) -> Result<Vec<u8>> {
     Ok(out.stdout)
 }
 
-/// Copies a directory tree. Symlinks are refused: they could point outside the draft.
-pub fn copy_dir(from: &Path, to: &Path) -> Result<()> {
-    fs::create_dir_all(to)?;
-    for entry in fs::read_dir(from).with_context(|| format!("reading {}", from.display()))? {
-        let entry = entry?;
-        let kind = entry.file_type()?;
-        let target = to.join(entry.file_name());
-        if kind.is_symlink() {
-            bail!(
-                "{} is a symlink; parts may only hold plain files",
-                entry.path().display()
-            );
-        } else if kind.is_dir() {
-            copy_dir(&entry.path(), &target)?;
-        } else {
-            fs::copy(entry.path(), target)?;
-        }
-    }
-    Ok(())
-}
-
-/// Writes through a temporary file so an interrupted write leaves the old contents.
-pub fn write_atomic(path: &Path, contents: &str) -> Result<()> {
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, contents)?;
-    fs::rename(&tmp, path).with_context(|| format!("writing {}", path.display()))
-}
-
 impl Store {
     pub fn from_env() -> Result<Self> {
         Ok(Self {
@@ -164,7 +137,8 @@ impl Store {
     pub fn init(&self) -> Result<()> {
         if self.data.join("state.json").exists() {
             self.sync_upstream()?;
-            return self.add_new_parts();
+            self.add_new_parts()?;
+            return self.rebuild();
         }
         // state.json is written last, so anything left by an interrupted init is rebuilt.
         for dir in [self.repo(), self.upstream()] {
@@ -246,12 +220,19 @@ impl Store {
             &self.data.join("settings.json"),
             &serde_json::to_string_pretty(values)?,
         )?;
-        self.rebuild()
+        self.changed()
+    }
+
+    /// The running shell picks up values and themes from this.
+    pub fn changed(&self) -> Result<()> {
+        let (values, theme) = (self.values()?, theme::active(self)?);
+        live(&self.repo().join("parts"), &values, &theme, &self.data)
     }
 
     /// Makes the user's parts and settings live.
     pub fn rebuild(&self) -> Result<()> {
         let parts = self.repo().join("parts");
+        self.changed()?;
         self.activate(&self.build(&parts, &self.values()?, &theme::active(self)?)?)
     }
 
@@ -294,6 +275,7 @@ impl Store {
         }
         write_builtins(&parts)?;
         let theme = Choice::Fixed(Theme::default_theme()?);
+        live(&parts, &Values::new(), &theme, &self.data)?;
         self.activate(&self.build(&parts, &Values::new(), &theme)?)
     }
 

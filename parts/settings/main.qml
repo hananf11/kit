@@ -1,7 +1,7 @@
 import Quickshell
 import Quickshell.Io
 import QtQuick
-import "../theme/theme.js" as Theme
+import "../theme"
 import "../controls"
 
 // Kit's settings window. It knows nothing about particular parts: it draws whatever
@@ -45,9 +45,8 @@ FloatingWindow {
         if (busy)
             return;
         failed = false;
-        status = "Checking " + what + "\u2026";
+        status = "Saving " + what + "\u2026";
         change.what = what;
-        change.restart = args[0] === "theme";
         change.command = [kit].concat(args);
         change.running = true;
     }
@@ -72,7 +71,6 @@ FloatingWindow {
     Process {
         id: change
         property string what: ""
-        property bool restart: false
         stderr: StdioCollector {
             id: errors
         }
@@ -80,10 +78,6 @@ FloatingWindow {
             root.failed = code !== 0;
             if (code !== 0) {
                 root.status = errors.text.trim().split("\n")[0];
-            } else if (restart) {
-                // The theme is read at start-up, so open a fresh window in the new one.
-                Quickshell.execDetached([root.kit, "open", "settings"]);
-                Qt.quit();
             } else {
                 root.status = "Saved " + what + ".";
             }

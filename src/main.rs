@@ -1,4 +1,5 @@
 mod agent;
+mod files;
 mod palette;
 mod parts;
 mod preview;

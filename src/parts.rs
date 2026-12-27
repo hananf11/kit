@@ -1,14 +1,20 @@
 //! Built-in parts and turning a directory of parts into a runnable shell.
 
 use crate::{
+    files::{copy_dir, write_atomic},
     palette,
     settings::{self, Setting, Values},
-    store::copy_dir,
-    theme::Choice,
+    theme::{Choice, Theme},
 };
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+};
+
+const LIVE: &str = include_str!("live.qml");
 
 /// Parts compiled into the binary. A new release is a new upstream; safe mode uses these.
 /// (file name, contents)
@@ -161,17 +167,72 @@ pub fn write_builtins(parts: &Path) -> Result<()> {
 }
 
 /// QML that loads one part into the shell and reports it if it cannot.
-fn loader(name: &str, property: Option<String>) -> String {
+fn loader(name: &str, settings: Option<String>) -> String {
+    loader_with(name, settings, "")
+}
+
+/// `settings` is a QML expression, bound so that the part sees changes as they are made.
+fn loader_with(name: &str, settings: Option<String>, initial: &str) -> String {
+    let (first, bind) = match settings {
+        Some(expression) => {
+            let comma = if initial.is_empty() { "" } else { ", " };
+            (
+                format!("{initial}{comma}settings: {expression}"),
+                format!("\n        onLoaded: item.settings = Qt.binding(() => {expression})"),
+            )
+        }
+        None => (initial.to_owned(), String::new()),
+    };
     format!(
         r#"
     Loader {{
-        Component.onCompleted: setSource("parts/{name}/main.qml", {{ {} }})
+        Component.onCompleted: setSource("parts/{name}/main.qml", {{ {first} }}){bind}
         onStatusChanged: if (status === Loader.Error)
             console.warn("KIT-PART-FAILED {name}")
     }}
-"#,
-        property.unwrap_or_default()
+"#
     )
+}
+
+/// Writes `folder/live.json`: the theme and every chosen value. The running shell watches it.
+pub fn live(parts: &Path, values: &Values, theme: &Choice, folder: &Path) -> Result<()> {
+    let mut chosen = serde_json::Map::new();
+    let mut picture = None;
+    for entry in fs::read_dir(parts)? {
+        let name = entry?.file_name().to_string_lossy().into_owned();
+        check_name(&name)?;
+        let dir = parts.join(&name);
+        let manifest = read_manifest(&dir)?;
+        if manifest.provides == "background" {
+            picture = settings::file(&name, &manifest, values, &dir, "picture");
+        }
+        let own = settings::chosen(&name, &manifest, values, folder)?;
+        if !own.is_empty() {
+            chosen.insert(name, serde_json::to_value(own)?);
+        }
+    }
+    let theme = match theme {
+        Choice::Fixed(theme) => theme.json(),
+        Choice::Wallpaper => from_wallpaper(picture)?.json(),
+    };
+    let text = serde_json::json!({ "theme": theme, "settings": chosen });
+    write_atomic(&folder.join("live.json"), &text.to_string())?;
+    // Copies of pictures no longer chosen.
+    if let Ok(files) = fs::read_dir(folder.join("files")) {
+        let used = text.to_string();
+        for file in files {
+            let file = file?;
+            if !used.contains(file.file_name().to_string_lossy().as_ref()) {
+                fs::remove_file(file.path())?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn from_wallpaper(picture: Option<PathBuf>) -> Result<Theme> {
+    let picture = picture.context("the wallpaper theme needs a background picture")?;
+    palette::from_picture(&std::path::absolute(picture)?)
 }
 
 /// Builds `out` as a runnable shell from a directory of parts.
@@ -192,83 +253,81 @@ pub fn assemble(parts: &Path, values: &Values, theme: &Choice, out: &Path) -> Re
         let dir = parts.join(&name);
         let manifest = read_manifest(&dir)?;
         settings::validate(&name, &dir, &manifest)?;
-        // Parts without settings get no property, so they need not declare one.
-        let settings = if manifest.settings.is_empty() {
+        // Parts without settings get no property, so they need not declare one. The code holds
+        // the defaults; what the user chose comes from live.json while the shell runs.
+        let live = if manifest.settings.is_empty() {
             None
         } else {
-            Some(settings::qml(&name, &manifest, values, out)?)
+            let defaults = settings::qml(&name, &manifest, &Values::new(), out)?;
+            Some(format!("Live.of(\"{name}\", ({defaults}))"))
         };
-        let property = settings.as_ref().map(|s| format!("settings: {s}"));
         match manifest.provides.as_str() {
-            "bar" if bar.is_none() => bar = Some((name, property)),
+            "bar" if bar.is_none() => bar = Some((name, live)),
             "background" if background.is_empty() => {
                 picture = settings::file(&name, &manifest, values, &dir, "picture");
-                background = loader(&name, property);
+                background = loader(&name, live);
             }
             // Anything that draws its own windows: a dock, a menu, notifications.
-            "panel" => panels.push_str(&loader(&name, property)),
+            "panel" => panels.push_str(&loader(&name, live)),
             // Installs from before themes moved into the core still have this part.
             "theme" => {}
             // Files other parts import; nothing to load.
             "library" => {}
             // A window of its own, opened with `kit open`; the shell does not load it.
-            "app" => fs::write(
-                out.join(format!("{name}.qml")),
-                format!(
-                    r#"import Quickshell
-import QtQuick
-
-ShellRoot {{
-    Loader {{
-        Component.onCompleted: setSource("parts/{name}/main.qml", {{ {} }})
-        onStatusChanged: if (status === Loader.Error)
-            Qt.exit(1)
-    }}
-}}
-"#,
-                    property.unwrap_or_default()
-                ),
-            )?,
+            "app" => {
+                let load = loader(&name, live).replace(
+                    &format!("console.warn(\"KIT-PART-FAILED {name}\")"),
+                    "Qt.exit(1)",
+                );
+                fs::write(
+                    out.join(format!("{name}.qml")),
+                    format!(
+                        "import Quickshell\nimport QtQuick\nimport \"parts/theme\"\n\nShellRoot {{{load}}}\n"
+                    ),
+                )?;
+            }
             "bar-widget" => {
-                let settings = settings.unwrap_or_else(|| "null".to_owned());
                 let slot = match manifest.slot.as_str() {
                     "left" | "right" => manifest.slot.as_str(),
                     _ => "center",
                 };
-                widgets.push(format!(
-                    "{{ name: \"{name}\", slot: \"{slot}\", url: Qt.resolvedUrl(\"parts/{name}/main.qml\"), settings: {settings} }}"
+                // An object rather than a plain value, so the bar sees settings change.
+                let id = format!("widget{}", widgets.len());
+                let settings = live.unwrap_or_else(|| "null".to_owned());
+                panels.push_str(&format!(
+                    "\n    QtObject {{\n        id: {id}\n        readonly property string name: \"{name}\"\n        readonly property string slot: \"{slot}\"\n        readonly property url url: Qt.resolvedUrl(\"parts/{name}/main.qml\")\n        readonly property var settings: {settings}\n    }}\n"
                 ));
+                widgets.push(id);
             }
             other => bail!("{name}: unsupported or duplicate interface \"{other}\""),
         }
     }
-    // Parts import this by relative path.
-    let javascript = match theme {
-        Choice::Fixed(theme) => theme.javascript(),
-        Choice::Wallpaper => {
-            let picture = picture.context("the wallpaper theme needs a background picture")?;
-            palette::from_picture(&std::path::absolute(picture)?)?.javascript()
-        }
+    // Parts import this folder. theme.js is for parts forked before themes changed at run time;
+    // they keep the colours they started with.
+    let fixed = match theme {
+        Choice::Fixed(theme) => theme,
+        Choice::Wallpaper => &from_wallpaper(picture)?,
     };
     let theme_dir = out.join("parts/theme");
     fs::create_dir_all(&theme_dir)?;
-    fs::write(theme_dir.join("theme.js"), javascript)?;
-    let (bar, property) = bar.context("no part provides \"bar\"")?;
-    let mut properties = vec![format!("widgets: [{}]", widgets.join(", "))];
-    properties.extend(property);
+    fs::write(theme_dir.join("theme.js"), fixed.javascript())?;
+    fs::write(theme_dir.join("Theme.qml"), fixed.qml())?;
+    fs::write(theme_dir.join("Live.qml"), LIVE)?;
+    fs::write(
+        theme_dir.join("qmldir"),
+        "singleton Theme 1.0 Theme.qml\nsingleton Live 1.0 Live.qml\n",
+    )?;
+    live(parts, values, theme, out)?;
+    let (bar, settings) = bar.context("no part provides \"bar\"")?;
+    let widgets = format!("widgets: [{}]", widgets.join(", "));
+    let bar_loader = loader_with(&bar, settings, &widgets);
     let shell = format!(
         r#"import Quickshell
 import QtQuick
+import "parts/theme"
 
-ShellRoot {{{background}{panels}
-    Loader {{
-        Component.onCompleted: setSource("parts/{bar}/main.qml", {{ {} }})
-        onStatusChanged: if (status === Loader.Error)
-            console.warn("KIT-PART-FAILED {bar}")
-    }}
-}}
-"#,
-        properties.join(", ")
+ShellRoot {{{background}{panels}{bar_loader}}}
+"#
     );
     fs::write(out.join("shell.qml"), shell)?;
     Ok(())

@@ -4,7 +4,7 @@ import Quickshell.Services.SystemTray
 import Quickshell.Services.UPower
 import Quickshell.Widgets
 import QtQuick
-import "../theme/theme.js" as Theme
+import "../theme"
 import "../icons/icons.js" as Icons
 import "../controls"
 

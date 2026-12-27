@@ -156,6 +156,47 @@ pub fn qml(part: &str, manifest: &Manifest, values: &Values, out: &Path) -> Resu
     Ok(format!("{{ {} }}", fields.join(", ")))
 }
 
+/// What the user has chosen for a part, for `live.json`. Chosen files are copied beside it, so the
+/// shell keeps working if the original moves, and named after their source so a new choice is seen.
+pub fn chosen(
+    part: &str,
+    manifest: &Manifest,
+    values: &Values,
+    folder: &Path,
+) -> Result<BTreeMap<String, Value>> {
+    let mut out = BTreeMap::new();
+    for (key, setting) in &manifest.settings {
+        let Some(value) = values
+            .get(part)
+            .and_then(|v| v.get(key))
+            .filter(|v| setting.accepts(v))
+        else {
+            continue;
+        };
+        let value = match (&setting.kind, value.as_str()) {
+            (Kind::File { .. }, Some(path)) => {
+                let mut hash = DefaultHasher::new();
+                path.hash(&mut hash);
+                fs::metadata(path)
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .hash(&mut hash);
+                let extension = extension(Path::new(path)).unwrap_or_default();
+                let name = format!("files/{part}-{key}-{:016x}.{extension}", hash.finish());
+                let copy = folder.join(&name);
+                if !copy.is_file() {
+                    fs::create_dir_all(folder.join("files"))?;
+                    fs::copy(path, &copy).with_context(|| format!("copying {path}"))?;
+                }
+                json!({ "file": name })
+            }
+            _ => value.clone(),
+        };
+        out.insert(key.clone(), value);
+    }
+    Ok(out)
+}
+
 /// The file a part's file setting currently points at: the user's choice, or the part's own.
 pub fn file(
     part: &str,
@@ -408,8 +449,9 @@ pub fn set(store: &Store, part: &str, key: &str, text: &str) -> Result<()> {
         .entry(part.to_owned())
         .or_default()
         .insert(key.to_owned(), value);
-    // Anything else is test-run first: a readable picture changes no code, so it applies at once.
-    if !readable {
+    // Values are checked above and change no code, so they apply at once. A file that cannot be
+    // read as a picture is test-run, to find out whether the part can show it.
+    if matches!(setting.kind, Kind::File { .. }) && !readable {
         preview::settings(store, &values)?.ensure_ok()?;
     }
     store.set_values(&values)?;

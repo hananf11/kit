@@ -1,7 +1,7 @@
 import Quickshell
 import Quickshell.Io
 import QtQuick
-import "../theme/theme.js" as Theme
+import "../theme"
 import "../icons/icons.js" as Icons
 
 // Wi-Fi, through NetworkManager's nmcli. Passwords go to it on stdin, never in its arguments.

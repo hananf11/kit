@@ -2,7 +2,7 @@ import Quickshell
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../theme/theme.js" as Theme
+import "../theme"
 import "../icons/icons.js" as Icons
 
 Rectangle {

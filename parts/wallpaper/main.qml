@@ -1,7 +1,7 @@
 import Quickshell
 import Quickshell.Wayland
 import QtQuick
-import "../theme/theme.js" as Theme
+import "../theme"
 
 Scope {
     id: root

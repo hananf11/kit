@@ -1,7 +1,7 @@
 import Quickshell
 import Quickshell.Io
 import QtQuick
-import "../theme/theme.js" as Theme
+import "../theme"
 import "../icons/icons.js" as Icons
 
 // The built-in screen's brightness, through brightnessctl. Hidden where there is none.

@@ -45,17 +45,17 @@ if "$kit" apply calendar --yes; then fail "a broken draft was applied"; fi
 # A picture that loads is accepted; a file that is not a picture is refused and changes nothing.
 "$kit" set wallpaper picture "$PWD/parts/wallpaper/wallpaper.jpg" || fail "a good wallpaper was refused"
 "$kit" set calendar week-numbers true || fail "a calendar setting was refused"
-chosen=$(readlink "$XDG_DATA_HOME/kit/current")
+chosen=$(cat "$XDG_DATA_HOME/kit/live.json")
 echo "not a picture" >"$tmp/broken.png"
 if "$kit" set wallpaper picture "$tmp/broken.png"; then fail "a broken wallpaper was accepted"; fi
-[ "$(readlink "$XDG_DATA_HOME/kit/current")" = "$chosen" ] || fail "a refused wallpaper changed the shell"
+[ "$(cat "$XDG_DATA_HOME/kit/live.json")" = "$chosen" ] || fail "a refused wallpaper changed the shell"
 
 # Colours picked from the wallpaper follow it when it changes.
 "$kit" theme set wallpaper || fail "the wallpaper theme was refused"
-before=$(cat "$XDG_DATA_HOME/kit/current/parts/theme/theme.js")
+before=$(cat "$XDG_DATA_HOME/kit/live.json" | grep -o '"theme":{[^}]*}')
 magick -size 64x64 'xc:#1e3cdc' "$tmp/blue.png"
 "$kit" set wallpaper picture "$tmp/blue.png" || fail "a blue wallpaper was refused"
-[ "$(cat "$XDG_DATA_HOME/kit/current/parts/theme/theme.js")" != "$before" ] || fail "the theme did not follow the wallpaper"
+[ "$(grep -o '"theme":{[^}]*}' "$XDG_DATA_HOME/kit/live.json")" != "$before" ] || fail "the theme did not follow the wallpaper"
 
 : >"$tmp/sway.conf"
 WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \

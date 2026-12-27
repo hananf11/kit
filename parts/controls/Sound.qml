@@ -1,7 +1,7 @@
 import Quickshell
 import Quickshell.Io
 import QtQuick
-import "../theme/theme.js" as Theme
+import "../theme"
 import "../icons/icons.js" as Icons
 
 // Volume and outputs, through pactl (PulseAudio or PipeWire). Hidden where there is no sound.

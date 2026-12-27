@@ -1,5 +1,5 @@
 import QtQuick
-import "../theme/theme.js" as Theme
+import "../theme"
 import "../icons/icons.js" as Icons
 
 // An icon, a track and the value. Click or drag the track, or use the wheel.

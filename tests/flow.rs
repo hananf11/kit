@@ -170,13 +170,13 @@ fn stored_settings_reach_the_shell_and_safe_mode_ignores_them() {
         r#"{"calendar":{"week-numbers":true,"clock":5}}"#,
     );
     ok(home.path(), &["resume"]);
-    let shell = read(&data.join("current/shell.qml"));
-    assert!(shell.contains(r#""week-numbers": true"#), "{shell}");
-    // A value that no longer fits its type falls back to the default.
-    assert!(shell.contains(r#""clock": "24-hour""#), "{shell}");
+    let live = read(&data.join("live.json"));
+    assert!(live.contains(r#""week-numbers":true"#), "{live}");
+    // A value that no longer fits its type is left out, so the default applies.
+    assert!(!live.contains("clock"), "{live}");
     ok(home.path(), &["safe"]);
-    let safe = read(&data.join("current/shell.qml"));
-    assert!(safe.contains(r#""week-numbers": false"#), "{safe}");
+    let safe = read(&data.join("live.json"));
+    assert!(!safe.contains("week-numbers"), "{safe}");
 }
 
 #[test]

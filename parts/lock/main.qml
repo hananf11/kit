@@ -3,7 +3,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
 import QtQuick.Effects
-import "../theme/theme.js" as Theme
+import "../theme"
 
 // Lock screen in GDM's style. Runs as its own Quickshell, not inside the shell, so a crashed shell
 // never unlocks the session. Passwords go to the pam-auth helper on stdin; the fingerprint goes

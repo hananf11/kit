@@ -1,7 +1,7 @@
 import Quickshell
 import Quickshell.Io
 import QtQuick
-import "../theme/theme.js" as Theme
+import "../theme"
 
 Row {
     id: root

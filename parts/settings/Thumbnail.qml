@@ -1,5 +1,5 @@
 import QtQuick
-import "../theme/theme.js" as Theme
+import "../theme"
 
 // A picture to click on, decoded small.
 Rectangle {

@@ -24,12 +24,13 @@ fn icon_theme() -> std::ffi::OsString {
     std::env::var_os("QS_ICON_THEME").unwrap_or_else(|| "Adwaita".into())
 }
 
-fn start(generation: &Path, log: &Path) -> Result<Child> {
+fn start(generation: &Path, log: &Path, data: &Path) -> Result<Child> {
     let file = File::create(log)?;
     Command::new("quickshell")
         .args(["--no-color", "-p"])
         .arg(generation.join("shell.qml"))
         .env("KIT_BIN", std::env::current_exe()?)
+        .env("KIT_LIVE", data.join("live.json"))
         .env("QS_ICON_THEME", icon_theme())
         .stdout(file.try_clone()?)
         .stderr(file)
@@ -46,7 +47,7 @@ fn supervise(
     old: &mut Option<Child>,
 ) -> Result<bool> {
     let log = store.data.join("shell.log");
-    let mut child = start(generation, &log)?;
+    let mut child = start(generation, &log, &store.data)?;
     let started = Instant::now();
     let mut shown = None;
     let failed = loop {
@@ -139,6 +140,7 @@ pub fn open(store: &Store, part: &str) -> Result<()> {
         .arg("-p")
         .arg(file)
         .env("KIT_BIN", std::env::current_exe()?)
+        .env("KIT_LIVE", store.data.join("live.json"))
         .env("QS_ICON_THEME", icon_theme())
         .status()
         .context("could not start quickshell; is it installed?")?;
