@@ -40,6 +40,9 @@ enum Command {
         #[arg(allow_hyphen_values = true)]
         value: String,
     },
+    /// Used by the bar: how wide its right-hand group is
+    #[command(hide = true)]
+    StatusWidth { pixels: u32 },
     /// Change the volume and show it: up, down, mute or mic-mute
     Volume { change: String },
     /// Open or close the action menu
@@ -160,6 +163,7 @@ fn in_session(command: &Command) -> Option<Result<()>> {
         Command::Logout => run::request(&["logout"]),
         Command::Scale { factor } => run::request(&["scale", factor]),
         Command::Menu => run::request(&["menu"]),
+        Command::StatusWidth { pixels } => number("status-width", *pixels),
         Command::Input { key, value } => run::request(&["input", key, value]),
         Command::Volume { change } => run::request(&["volume", change]),
         Command::Watch => run::watch(),
@@ -197,6 +201,7 @@ fn main() -> Result<()> {
         Command::Run
         | Command::Open { .. }
         | Command::Volume { .. }
+        | Command::StatusWidth { .. }
         | Command::Input { .. }
         | Command::Options { .. }
         | Command::Lock

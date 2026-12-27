@@ -4,6 +4,7 @@ Feature: Knowing when you are being recorded
     Given a desktop where nothing is recording
     When an app starts using the <device>
     Then the recording indicator appears
+    And the status controls stay where they are
     When the app stops
     Then the indicator goes after a few seconds
 
@@ -17,3 +18,10 @@ Feature: Knowing when you are being recorded
     When an app starts using the microphone
     And I lock the screen while it records
     Then the recording indicator appears
+
+  Scenario: the indicator is drawn whole on a scaled screen
+    Given a desktop where nothing is recording
+    When an app starts using the microphone
+    Then the recording indicator appears
+    When the screen is scaled to 150 percent
+    Then the indicator grows with it and is not cut off

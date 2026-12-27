@@ -64,6 +64,12 @@ Scope {
                 name: "right"
                 anchors.right: parent.right
                 anchors.rightMargin: Theme.space
+                // The compositor draws the recording icons to the left of this group.
+                function report() {
+                    Quickshell.execDetached([Quickshell.env("KIT_BIN") || "kit", "status-width", String(Math.ceil(width))]);
+                }
+                onWidthChanged: report()
+                Component.onCompleted: report()
             }
         }
     }

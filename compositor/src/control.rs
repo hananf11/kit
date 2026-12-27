@@ -1,7 +1,7 @@
 //! Workspaces, and the socket the shell and `kit` talk to.
 //!
 //! One request per connection, ending in a newline; words are separated by NUL:
-//! `lock`, `logout`, `menu`, `volume up|down|mute|mic-mute`, `watch`, `scale FACTOR`, `input KEY VALUE`, `workspace N`, `move N`, `focus ID`, `present APP`, `close ID`, `spawn PROGRAM ARGS..`.
+//! `lock`, `logout`, `menu`, `volume up|down|mute|mic-mute`, `watch`, `scale FACTOR`, `input KEY VALUE`, `status-width PIXELS`, `workspace N`, `move N`, `focus ID`, `present APP`, `close ID`, `spawn PROGRAM ARGS..`.
 //! `watch` keeps the connection open and sends a line of JSON whenever something changes.
 
 use std::{
@@ -158,6 +158,9 @@ impl Demo {
             // Nothing but locking and volume works while locked.
             _ if self.locked => return,
             ("menu", _) => self.toggle_menu(),
+            ("status-width", Some(width)) => {
+                self.privacy.beside = width.min(10_000) as i32;
+            }
             ("scale", _) => {
                 let factor = words.get(1).and_then(|w| w.parse().ok());
                 if !factor.is_some_and(|f| self.choose_scale(f)) {

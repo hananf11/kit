@@ -21,13 +21,23 @@ const MUTED: u8 = 4;
 const LINGER: Duration = Duration::from_secs(3);
 /// Used for nothing else, and not themeable: a theme must not be able to hide it.
 const COLOUR: [f32; 3] = [0.95, 0.45, 0.05];
-const HEIGHT: i32 = 24;
-/// Room for each icon in the pill.
-const SLOT: i32 = 26;
+/// As the bar's own status icons: their size, the gap between them and from the top.
+const SIZE: i32 = 18;
+const GAP: i32 = 12;
+const TOP: i32 = 9;
+/// The bar's margin at the right end.
+const EDGE: i32 = 8;
+/// Phosphor's icons as 72 by 72 coverage masks.
+const MASK: usize = 72;
+const MICROPHONE: &[u8] = include_bytes!("../icons/microphone.a8");
+const MICROPHONE_OFF: &[u8] = include_bytes!("../icons/microphone-slash.a8");
+const VIDEO: &[u8] = include_bytes!("../icons/video-camera.a8");
 
 #[derive(Default)]
 pub struct Privacy {
     now: Arc<AtomicU8>,
+    /// How wide the bar says its right-hand group is, so the icons sit to its left.
+    pub(crate) beside: i32,
     drawn: Option<((u8, u64), MemoryRenderBuffer)>,
 }
 
@@ -116,75 +126,56 @@ impl Privacy {
     }
 }
 
-/// How white the icon is at a point measured from the middle of its slot.
-fn icon(which: u8, muted: bool, x: f32, y: f32) -> f32 {
-    let stroke = |distance: f32| (1.3 - distance).clamp(0.0, 1.0);
-    let fill = |distance: f32| (0.5 - distance).clamp(0.0, 1.0);
-    if which == CAMERA {
-        let body = (x + 2.0).abs().max(y.abs() * 1.4) - 6.0;
-        let lens = (x - 6.0).abs().max(y.abs() - (x - 3.0) * 0.8) - 3.0;
-        return fill(body).max(fill(lens));
-    }
-    // A capsule, the cradle under it and the stem.
-    let capsule = x.hypot(y - y.clamp(-5.0, -1.0)) - 3.0;
-    let cradle = if y >= -1.0 {
-        stroke((x.hypot(y + 1.0) - 6.0).abs())
+fn icons(state: u8) -> Vec<&'static [u8]> {
+    let mic = if state & MUTED != 0 {
+        MICROPHONE_OFF
     } else {
-        0.0
+        MICROPHONE
     };
-    let stem = if (5.0..=8.0).contains(&y) {
-        stroke(x.abs())
-    } else {
-        0.0
-    };
-    let slash = if muted && x.abs() <= 7.0 {
-        stroke((x - y).abs() / 1.414)
-    } else {
-        0.0
-    };
-    fill(capsule).max(cradle).max(stem).max(slash)
+    [(MIC, mic), (CAMERA, VIDEO)]
+        .into_iter()
+        .filter_map(|(bit, mask)| (state & bit != 0).then_some(mask))
+        .collect()
 }
 
-fn pill(state: u8, factor: f64) -> (MemoryRenderBuffer, i32) {
-    let icons: Vec<u8> = [MIC, CAMERA]
-        .into_iter()
-        .filter(|i| state & i != 0)
-        .collect();
-    let width = SLOT * icons.len() as i32 + 12;
-    let k = factor as f32;
-    let (w, h) = (
-        (f64::from(width) * factor).round() as i32,
-        (f64::from(HEIGHT) * factor).round() as i32,
-    );
-    let mut pixels = vec![0u8; (w * h * 4) as usize];
-    let radius = HEIGHT as f32 / 2.0;
-    for py in 0..h {
-        for px in 0..w {
-            let (x, y) = ((px as f32 + 0.5) / k, (py as f32 + 0.5) / k);
-            let along = x.clamp(radius, width as f32 - radius);
-            let inside = (radius - (x - along).hypot(y - radius) + 0.5).clamp(0.0, 1.0);
-            let white = icons.iter().enumerate().fold(0.0f32, |most, (n, &which)| {
-                let middle = 6.0 + SLOT as f32 * (n as f32 + 0.5);
-                most.max(icon(which, state & MUTED != 0, x - middle, y - radius))
-            });
-            let at = ((py * w + px) * 4) as usize;
-            // Argb8888, premultiplied: B G R A.
-            for (byte, channel) in [2, 1, 0].into_iter().enumerate() {
-                let colour = COLOUR[channel] * (1.0 - white) + white;
-                pixels[at + byte] = (colour * inside * 255.0) as u8;
+fn draw(state: u8, factor: f64) -> MemoryRenderBuffer {
+    let icons = icons(state);
+    let size = (f64::from(SIZE) * factor).round() as usize;
+    let step = (f64::from(SIZE + GAP) * factor).round() as usize;
+    let wide = step * icons.len();
+    let mut pixels = vec![0u8; wide * size * 4];
+    for (n, mask) in icons.iter().enumerate() {
+        for y in 0..size {
+            for x in 0..size {
+                // The average of the mask under this pixel.
+                let span = |at: usize| {
+                    (
+                        at * MASK / size,
+                        ((at + 1) * MASK / size).max(at * MASK / size + 1),
+                    )
+                };
+                let ((x0, x1), (y0, y1)) = (span(x), span(y));
+                let sum: u32 = (y0..y1)
+                    .flat_map(|my| (x0..x1).map(move |mx| u32::from(mask[my * MASK + mx])))
+                    .sum();
+                let cover = sum as f32 / ((x1 - x0) * (y1 - y0)) as f32 / 255.0;
+                let at = (y * wide + n * step + x) * 4;
+                // Argb8888, premultiplied: B G R A.
+                for (byte, channel) in [2, 1, 0].into_iter().enumerate() {
+                    pixels[at + byte] = (COLOUR[channel] * cover * 255.0).round() as u8;
+                }
+                pixels[at + 3] = (cover * 255.0).round() as u8;
             }
-            pixels[at + 3] = (inside * 255.0) as u8;
         }
     }
-    let buffer = MemoryRenderBuffer::from_slice(
+    MemoryRenderBuffer::from_slice(
         &pixels,
         smithay::backend::allocator::Fourcc::Argb8888,
-        (w, h),
+        (wide as i32, size as i32),
         1,
         Transform::Normal,
         None,
-    );
-    (buffer, width)
+    )
 }
 
 impl Demo {
@@ -200,20 +191,29 @@ impl Demo {
         let factor = self.scale();
         let key = (state, factor.to_bits());
         if self.privacy.drawn.as_ref().is_none_or(|(k, _)| *k != key) {
-            self.privacy.drawn = Some((key, pill(state, factor).0));
+            self.privacy.drawn = Some((key, draw(state, factor)));
         }
         let Some((_, buffer)) = &self.privacy.drawn else {
             return;
         };
-        // Right of the workspaces, clear of the status icons.
-        let at: Point<f64, Logical> = (f64::from(self.screen().w) * 0.66, 6.0).into();
+        // Whatever the bar reports, the icons stay on screen.
+        let screen = self.screen().w;
+        let beside = self.privacy.beside.clamp(0, screen / 3);
+        let x = screen - EDGE - beside + GAP - icons(state).len() as i32 * (SIZE + GAP);
+        let at: Point<f64, Logical> = (f64::from(x), f64::from(TOP)).into();
+        // Drawn in the screen's own pixels: all of them, shown at the logical size.
+        let count = icons(state).len() as i32;
+        let pixels = |logical: i32| (f64::from(logical) * factor).round();
+        let whole =
+            Rectangle::from_size((f64::from(count) * pixels(SIZE + GAP), pixels(SIZE)).into());
+        let shown = (count * (SIZE + GAP), SIZE).into();
         let element = MemoryRenderBufferRenderElement::from_buffer(
             r,
             at.to_physical(factor),
             buffer,
             None,
-            None,
-            None,
+            Some(whole),
+            Some(shown),
             Kind::Unspecified,
         );
         match element {

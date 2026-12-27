@@ -33,7 +33,7 @@ Warm, friendly and calm. The shell should be quieter than the apps on screen.
 - **On or off is a switch, a pick is a choice:** a button that flips between "Turn X on" and "Turn X off" is a switch in disguise. Use the switch.
 - **Empty and absent states are written:** no networks, no devices, no battery, no service. Say so in a line of muted text, or hide the control when it can never work; never leave a blank area.
 - **Names are the user's:** show a network or device by the name the user knows, never an internal profile name ("Home 1" for "Home").
-- **You can always see when you are being recorded:** while anything uses the microphone or camera, an orange pill shows it, and for a few seconds after. The compositor draws it, over the lock screen too, so no part, theme or setting can hide it.
+- **You can always see when you are being recorded:** while anything uses the microphone or camera, its icon shows in orange at the left end of the status group, moving nothing else, and for a few seconds after. It is drawn like the other status icons: same set, size and spacing; only the colour differs. The compositor draws it, over the lock screen too, so no part, theme or setting can hide it.
 - **Notifications:** bottom right, clear of window buttons.
 - **Lock screen:** light text on the darkened photo in every theme (`Theme.onPhoto`).
 - **Keyboard:** anything focusable shows a ring.
