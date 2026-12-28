@@ -33,6 +33,11 @@ fn font_size() -> u8 {
 /// The corner radius and bar height of a theme that names none.
 const RADIUS: u8 = 8;
 const BAR_HEIGHT: u8 = 30;
+/// How much of a floating panel's colour covers what is under it, in percent. Below the minimum the
+/// text on a panel cannot be read over a bright wallpaper.
+const POPUP_OPACITY: u8 = 45;
+const POPUP_OPACITY_MIN: u8 = 30;
+const PERCENT: u8 = 100;
 
 fn radius() -> u8 {
     RADIUS
@@ -40,6 +45,10 @@ fn radius() -> u8 {
 
 fn bar_height() -> u8 {
     BAR_HEIGHT
+}
+
+fn popup_opacity() -> u8 {
+    POPUP_OPACITY
 }
 
 fn danger_colour() -> String {
@@ -64,6 +73,8 @@ pub struct Theme {
     radius: u8,
     #[serde(default = "bar_height")]
     bar_height: u8,
+    #[serde(default = "popup_opacity")]
+    popup_opacity: u8,
 }
 
 /// Relative luminance of `#rrggbb`, as defined by WCAG. Also the only colour syntax accepted, so
@@ -116,6 +127,11 @@ impl Theme {
             ("font-size", theme.font_size, 10..=18),
             ("radius", theme.radius, 0..=24),
             ("bar-height", theme.bar_height, 28..=64),
+            (
+                "popup-opacity",
+                theme.popup_opacity,
+                POPUP_OPACITY_MIN..=PERCENT,
+            ),
         ] {
             if !range.contains(&value) {
                 bail!("{name} must be from {} to {}", range.start(), range.end());
@@ -137,6 +153,7 @@ impl Theme {
             "muted": self.muted, "accent": self.accent, "danger": self.danger,
             "font": self.font, "fontSize": self.font_size, "smallFontSize": self.font_size.saturating_sub(2),
             "space": 8, "barHeight": self.bar_height, "radius": self.radius,
+            "popupOpacity": self.popup_share(),
         })
     }
 
@@ -152,12 +169,23 @@ impl Theme {
         out += "    readonly property color onPhotoDanger: \"#ff9d96\"\n";
         if let serde_json::Value::Object(values) = self.json() {
             for (name, value) in values {
-                let kind = if value.is_string() { "string" } else { "int" };
+                let kind = if value.is_string() {
+                    "string"
+                } else if value.is_f64() {
+                    "real"
+                } else {
+                    "int"
+                };
                 out +=
                     &format!("    readonly property {kind} {name}: Live.theme.{name} ?? {value}\n");
             }
         }
         out + "}\n"
+    }
+
+    /// The opacity as a fraction, which is what QML wants.
+    fn popup_share(&self) -> f64 {
+        f64::from(self.popup_opacity) / f64::from(PERCENT)
     }
 
     pub fn javascript(&self) -> String {
@@ -176,7 +204,7 @@ impl Theme {
             self.font_size.saturating_sub(2),
             self.bar_height,
             self.radius,
-        )
+        ) + &format!("var popupOpacity = {};\n", self.popup_share())
     }
 }
 

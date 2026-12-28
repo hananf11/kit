@@ -12,6 +12,21 @@ Feature: Working on the desktop
     When I open the action menu and choose "lock"
     Then the screen locks
 
+  Scenario: Super opens the menu
+    Given a running desktop with the menu closed
+    When I tap Super
+    Then the menu is open at once
+
+  Scenario: Ctrl and Escape open the menu too
+    Given a running desktop with the menu closed
+    When I press Ctrl and Escape
+    Then the menu is open at once
+
+  Scenario: Super with another key is not a tap
+    Given a running desktop with the menu closed
+    When I press Super and 2
+    Then the menu is not open
+
   # Known failure, to fix later.
   @xfail
   Scenario: a notification appears

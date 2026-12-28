@@ -61,8 +61,12 @@ enum Command {
     StatusWidth { pixels: u32 },
     /// Change the volume and show it: up, down, mute or mic-mute
     Volume { change: String },
-    /// Open or close the action menu
-    Menu,
+    /// Open or close the menu and the overview of workspaces and windows
+    Menu {
+        /// Only close it, whether or not it is open
+        #[arg(long)]
+        close: bool,
+    },
     /// Switch to a workspace, 1 to 9
     Workspace { number: u8 },
     /// Send the focused window to a workspace
@@ -186,7 +190,8 @@ fn in_session(command: &Command) -> Option<Result<()>> {
         Command::ScreenPlace { name, x, y } => {
             run::request(&["screen-place", name, &x.to_string(), &y.to_string()])
         }
-        Command::Menu => run::request(&["menu"]),
+        Command::Menu { close: true } => run::request(&["menu", "close"]),
+        Command::Menu { close: false } => run::request(&["menu"]),
         Command::StatusWidth { pixels } => number("status-width", *pixels),
         Command::Input { key, value } => run::request(&["input", key, value]),
         Command::Volume { change } => run::request(&["volume", change]),
@@ -234,7 +239,7 @@ fn main() -> Result<()> {
         | Command::MainScreen { .. }
         | Command::Identify
         | Command::ScreenPlace { .. }
-        | Command::Menu
+        | Command::Menu { .. }
         | Command::Watch
         | Command::Workspace { .. }
         | Command::Move { .. }

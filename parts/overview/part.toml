@@ -1,0 +1,4 @@
+version = "0.1.0"
+purpose = "Overview of every workspace and the windows on it, shown above the menu. Tap Super."
+provides = "panel"
+access = []

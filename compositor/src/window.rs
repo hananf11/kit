@@ -90,6 +90,8 @@ pub(crate) enum Action {
     Settings,
     Quit,
     Menu,
+    /// A key the compositor took without doing anything, such as Super going down.
+    Ignore,
     Cycle,
     Workspace(usize),
     Move(usize),

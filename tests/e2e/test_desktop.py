@@ -1,4 +1,5 @@
 import subprocess
+import time
 
 from desktop import wait
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -48,11 +49,62 @@ def back(desktop, empty):
 
 @when(parsers.parse('I open the action menu and choose "{words}"'))
 def choose(desktop, words):
+    before = desktop.screenshot()
     desktop.press("KEY_LEFTALT", "KEY_SPACE")
-    wait("the menu", lambda: desktop.logged("ns=kit-menu"))
-    wait("the menu to draw", desktop.settled)
+    wait("the menu to draw", lambda: menu_is_open(desktop, before))
+    wait("the menu to settle", desktop.settled)
     desktop.type(words)
     desktop.press("KEY_ENTER")
+
+
+# The middle of the screen, where the menu's card is drawn.
+MENU_CARD = "560x300+360+130"
+# How long the menu may take to show once its key is pressed, in seconds. Measured on the screen
+# but only as a ceiling for a loaded machine running several desktops: what it guards against is
+# the menu being loaded afresh on each open, which costs seconds, not a render.
+MENU_OPENS_WITHIN = 4.0
+
+
+def menu_is_open(desktop, bare):
+    """Whether the card is on screen: the middle differs from the bare wallpaper."""
+    return desktop.difference(bare, desktop.screenshot(), MENU_CARD) > 20000
+
+
+@given("a running desktop with the menu closed", target_fixture="bare")
+def bare(desktop):
+    return desktop.screenshot()
+
+
+@when("I tap Super", target_fixture="tapped")
+def tap_super(desktop):
+    start = time.monotonic()
+    desktop.press("KEY_LEFTMETA")
+    return start
+
+
+@when("I press Ctrl and Escape", target_fixture="tapped")
+def ctrl_escape(desktop):
+    start = time.monotonic()
+    desktop.press("KEY_LEFTCTRL", "KEY_ESC")
+    return start
+
+
+@then("the menu is open at once")
+def opens_fast(desktop, tapped, bare):
+    wait("the menu", lambda: menu_is_open(desktop, bare), 10)
+    took = time.monotonic() - tapped
+    assert took < MENU_OPENS_WITHIN, f"the menu took {took:.2f}s to open"
+
+
+@when("I press Super and 2")
+def super_2(desktop):
+    desktop.press("KEY_LEFTMETA", "KEY_2")
+
+
+@then("the menu is not open")
+def not_open(desktop, bare):
+    time.sleep(1)
+    assert not menu_is_open(desktop, bare)
 
 
 @then("the screen locks")

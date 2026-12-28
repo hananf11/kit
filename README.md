@@ -15,7 +15,7 @@ scripts/try
 
 | Keys | Action |
 |---|---|
-| Alt+D (or Alt+Space), or `kit menu` | action menu: apps and actions |
+| Super (tap it), or Ctrl+Esc, or Alt+D, Alt+Space, `kit menu` | overview: workspaces, windows on this workspace, then apps and actions |
 | Alt+1 to Alt+9 | switch workspace (Alt+Shift moves the window) |
 | Alt+PageUp, Alt+PageDown | previous, next workspace |
 | Alt+Tab | next window |
@@ -28,6 +28,8 @@ scripts/try
 | Alt+drag | move or resize |
 | Alt+S | settings |
 | Alt+L, or `kit lock` | lock (the password is `password`) |
+
+Tapping Super opens the overview on a real screen and in the nested window alike; Super with another key is left to that shortcut. The other shortcuts use Alt in the nested window.
 
 It also locks after five minutes without input, unless an app asks to stay awake (`KIT_IDLE_LOCK_SECS` changes the time, 0 turns it off). Your own password is never involved; an enrolled fingerprint also unlocks.
 

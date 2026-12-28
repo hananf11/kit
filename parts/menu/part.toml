@@ -1,4 +1,4 @@
-version = "0.1.0"
-purpose = "Action menu: type to start an app or run an action. Alt+D or Alt+Space."
+version = "0.2.0"
+purpose = "Action menu: type to start an app or run an action. Tap Super, or Ctrl+Esc."
 provides = "panel"
 access = []

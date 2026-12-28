@@ -185,6 +185,10 @@ pub(crate) struct Demo {
     /// Lock after this long without input; `None` turns auto-lock off.
     pub(crate) idle_limit: Option<Duration>,
     pub(crate) last_input: Instant,
+    /// Super is down and nothing else has been pressed since: letting go opens the menu.
+    pub(crate) super_tap: bool,
+    /// Whether the menu and overview are showing.
+    pub(crate) menu_open: bool,
     /// Surfaces asking to stay awake, such as a playing video.
     pub(crate) inhibitors: Vec<WlSurface>,
     pub(crate) locker: Option<Child>,
@@ -269,6 +273,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             secs => Some(Duration::from_secs(secs.unwrap_or(300))),
         },
         last_input: Instant::now(),
+        super_tap: false,
+        menu_open: false,
         inhibitors: vec![],
         locker: None,
         locker_started: Instant::now(),

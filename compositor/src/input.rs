@@ -227,6 +227,8 @@ impl Demo {
         time: smithay::backend::input::InputTime,
     ) {
         self.last_input = Instant::now();
+        // Super+click is a different shortcut, not a tap.
+        self.super_tap = false;
         let p = self.pos;
         if state == ButtonState::Pressed && !self.locked {
             self.dismiss_popups_outside(p);
@@ -362,12 +364,30 @@ impl Demo {
             state,
             SERIAL_COUNTER.next_serial(),
             time,
-            |_, mods, h| {
+            |demo, mods, h| {
+                let sym = h.modified_sym().raw();
+                // Super on its own opens the menu when it is let go, so Super+key still works.
+                // Both halves stay with the compositor: no app needs to see Super.
+                if sym == keysyms::KEY_Super_L || sym == keysyms::KEY_Super_R {
+                    if state == KeyState::Pressed {
+                        demo.super_tap = true;
+                        return FilterResult::Intercept(Action::Ignore);
+                    }
+                    return FilterResult::Intercept(if std::mem::take(&mut demo.super_tap) {
+                        Action::Menu
+                    } else {
+                        Action::Ignore
+                    });
+                }
                 if state != KeyState::Pressed {
                     return FilterResult::Forward;
                 }
+                demo.super_tap = false;
+                // Ctrl+Esc: the same menu, for keyboards or hosts where Super does not reach us.
+                if mods.ctrl && !mods.alt && sym == keysyms::KEY_Escape {
+                    return FilterResult::Intercept(Action::Menu);
+                }
                 // Ctrl+Alt+F1..F12: always available, so there is a way out to a text console.
-                let sym = h.modified_sym().raw();
                 if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&sym) {
                     return FilterResult::Intercept(Action::Vt(
                         (sym - keysyms::KEY_XF86Switch_VT_1) as i32 + 1,

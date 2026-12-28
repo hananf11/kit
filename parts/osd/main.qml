@@ -42,8 +42,6 @@ Scope {
     readonly property int identifyFor: 3000
     readonly property int cardWidth: 280
     readonly property int cardHeight: 200
-    // How much of a pop-up's colour covers what is under it.
-    readonly property real popupOpacity: 0.45
     // The main screen, where the level shows.
     readonly property var mainScreen: Quickshell.screens.find(screen => screen.name === root.screens.find(s => s.main)?.name)
         ?? Quickshell.screens[0]
@@ -116,7 +114,7 @@ Scope {
             Rectangle {
                 anchors.fill: parent
                 radius: Theme.radius
-                color: Qt.alpha(Theme.background, root.popupOpacity)
+                color: Qt.alpha(Theme.background, Theme.popupOpacity)
                 Column {
                     anchors.centerIn: parent
                     Text {
@@ -164,7 +162,7 @@ Scope {
             Rectangle {
                 anchors.fill: parent
                 radius: Theme.radius
-                color: Qt.alpha(Theme.background, root.popupOpacity)
+                color: Qt.alpha(Theme.background, Theme.popupOpacity)
                 Image {
                     id: mark
                     x: Theme.space * 2

@@ -113,12 +113,16 @@ impl Demo {
     }
 
     pub(crate) fn act(&mut self, a: Action) {
+        if matches!(a, Action::Ignore) {
+            return;
+        }
         eprintln!(
             "kit-compositor: action {}",
             match a {
                 Action::SnapLeft => "snap-left",
                 Action::SnapRight => "snap-right",
                 Action::Menu => "menu",
+                Action::Ignore => "ignore",
                 Action::Cycle => "next window",
                 Action::Workspace(_) => "workspace",
                 Action::Move(_) => "move to workspace",

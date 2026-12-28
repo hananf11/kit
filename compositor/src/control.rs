@@ -1,7 +1,7 @@
 //! Workspaces, and the socket the shell and `kit` talk to.
 //!
 //! One request per connection, ending in a newline; words are separated by NUL:
-//! `lock`, `logout`, `menu`, `volume up|down|mute|mic-mute`, `watch`, `scale FACTOR [SCREEN]`, `input KEY VALUE`, `status-width PIXELS`, `monitor plug|unplug [WIDTH]` (nested only, pixels), `main-screen NAME`, `screen-place NAME X Y`, `identify`, `workspace N`, `move N`, `focus ID`, `present APP`, `close ID`, `spawn PROGRAM ARGS..`.
+//! `lock`, `logout`, `menu [close]`, `volume up|down|mute|mic-mute`, `watch`, `scale FACTOR [SCREEN]`, `input KEY VALUE`, `status-width PIXELS`, `monitor plug|unplug [WIDTH]` (nested only, pixels), `main-screen NAME`, `screen-place NAME X Y`, `identify`, `workspace N`, `move N`, `focus ID`, `present APP`, `close ID`, `spawn PROGRAM ARGS..`.
 //! `watch` keeps the connection open and sends a line of JSON whenever something changes.
 
 use std::{
@@ -77,8 +77,9 @@ impl Demo {
             .enumerate()
             .map(|(i, w)| {
                 let (title, app) = w.window.toplevel().map(Demo::title_of).unwrap_or_default();
+                let [x, y, width, height] = share(w.frame, self.geometry(w.screen));
                 format!(
-                    r#"{{"id":{},"app":{},"title":{},"workspace":{},"focused":{}}}"#,
+                    r#"{{"id":{},"app":{},"title":{},"workspace":{},"focused":{},"x":{x:.3},"y":{y:.3},"w":{width:.3},"h":{height:.3}}}"#,
                     w.id,
                     quote(&app),
                     quote(&title),
@@ -134,8 +135,15 @@ impl Demo {
         }
     }
 
+    /// Opens or closes the menu and the overview that shows with it. The state is kept here, so
+    /// the two parts cannot disagree about which it is.
     pub(crate) fn toggle_menu(&mut self) {
-        self.send(r#"{"event":"menu"}"#);
+        self.set_menu(!self.menu_open);
+    }
+
+    pub(crate) fn set_menu(&mut self, open: bool) {
+        self.menu_open = open;
+        self.send(&format!(r#"{{"event":"menu","open":{open}}}"#));
     }
 
     pub(crate) fn volume(&mut self, change: &str) {
@@ -181,6 +189,7 @@ impl Demo {
             }
             // Nothing but locking and volume works while locked.
             _ if self.locked => return,
+            ("menu", _) if words.get(1) == Some(&"close") => self.set_menu(false),
             ("menu", _) => self.toggle_menu(),
             ("status-width", Some(width)) => {
                 self.privacy.beside = width.min(10_000) as i32;
@@ -271,6 +280,29 @@ impl Demo {
 }
 
 /// A JSON string. Titles come from apps, so they may hold anything.
+/// x, y, width and height, each a share of the screen from 0 to 1.
+const SHARE_FIELDS: usize = 4;
+type Share = [f64; SHARE_FIELDS];
+
+/// A window's place on its screen as shares of the screen's width and height, so the overview can
+/// draw it at any size without knowing the screen's.
+fn share(
+    frame: smithay::utils::Rectangle<i32, smithay::utils::Logical>,
+    screen: smithay::utils::Rectangle<i32, smithay::utils::Logical>,
+) -> Share {
+    let (w, h) = (
+        f64::from(screen.size.w.max(1)),
+        f64::from(screen.size.h.max(1)),
+    );
+    let clamp = |v: f64| v.clamp(0.0, 1.0);
+    [
+        clamp(f64::from(frame.loc.x - screen.loc.x) / w),
+        clamp(f64::from(frame.loc.y - screen.loc.y) / h),
+        clamp(f64::from(frame.size.w) / w),
+        clamp(f64::from(frame.size.h) / h),
+    ]
+}
+
 fn quote(text: &str) -> String {
     let mut out = String::from("\"");
     for c in text.chars() {
@@ -283,4 +315,24 @@ fn quote(text: &str) -> String {
     }
     out.push('"');
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smithay::utils::Rectangle;
+
+    #[test]
+    fn a_window_is_a_share_of_its_own_screen() {
+        let screen = Rectangle::new((1280, 0).into(), (1280, 800).into());
+        let frame = Rectangle::new((1920, 400).into(), (640, 400).into());
+        assert_eq!(share(frame, screen), [0.5, 0.5, 0.5, 0.5]);
+    }
+
+    #[test]
+    fn a_window_partly_off_screen_stays_within_it() {
+        let screen = Rectangle::new((0, 0).into(), (1000, 500).into());
+        let frame = Rectangle::new((-100, 0).into(), (400, 800).into());
+        assert_eq!(share(frame, screen), [0.0, 0.0, 0.4, 1.0]);
+    }
 }

@@ -13,6 +13,9 @@ Scope {
     property string query: ""
     property int chosen: 0
     readonly property string kit: Quickshell.env("KIT_BIN") || "kit"
+    readonly property int cardWidth: 560
+    readonly property int rowHeight: 40
+    readonly property int visibleRows: 8
 
     Process {
         command: [root.kit, "watch"]
@@ -22,33 +25,55 @@ Scope {
                 const message = JSON.parse(line);
                 if (message.windows)
                     root.windows = message.windows;
+                if (message.workspace)
+                    root.workspace = message.workspace;
+                const main = message.screens?.find(screen => screen.main);
+                if (main)
+                    root.mainName = main.name;
                 if (message.event === "menu") {
                     root.query = "";
                     root.chosen = 0;
-                    root.shown = !root.shown;
+                    root.shown = message.open === true;
                 }
             }
         }
     }
 
     property var windows: []
+    property string mainName: ""
+    property int workspace: 1
     readonly property var actions: [
-        { name: "Terminal", symbol: "terminal-window", hint: "Alt+Enter", words: "shell console kitty", run: ["spawn", "kitty"] },
-        { name: "Kit settings", symbol: "gear", hint: "Alt+S", words: "theme wallpaper preferences", shell: [root.kit, "open", "settings"] },
-        { name: "Lock screen", symbol: "lock", hint: "Alt+L", words: "away", run: ["lock"] }
+        { name: "Terminal", symbol: "terminal-window", hint: "Super+Enter", words: "shell console kitty", run: ["spawn", "kitty"] },
+        { name: "Kit settings", symbol: "gear", hint: "Super+S", words: "theme wallpaper preferences", shell: [root.kit, "open", "settings"] },
+        { name: "Lock screen", symbol: "lock", hint: "Super+L", words: "away", run: ["lock"] }
     ]
-    // Actions first, then apps; a name that starts with what was typed wins.
+    // The app list is the slow part of loading, so it waits until the shell is up. It is ready long
+    // before anyone can press a key, and an early press builds it at once.
+    readonly property int warmUpAfter: 1500
+    property bool warm: false
+    Timer {
+        running: true
+        interval: root.warmUpAfter
+        onTriggered: root.warm = true
+    }
+    onShownChanged: if (shown)
+        warm = true
+    // Built when the installed apps change, not on every key.
+    readonly property var apps: !warm ? [] : DesktopEntries.applications.values.filter(app => !app.noDisplay).map(app => ({
+        name: app.name, hint: app.genericName, words: app.keywords.join(" "), icon: app.icon,
+        run: ["spawn"].concat(app.runInTerminal ? ["kitty"] : [], Array.from(app.command))
+    })).sort((a, b) => a.name.localeCompare(b.name))
+    // What is open here comes first, then what is open elsewhere, then actions, then apps.
+    // A name that starts with what was typed wins.
     readonly property var results: {
         const wanted = root.query.toLowerCase();
-        const apps = DesktopEntries.applications.values.filter(app => !app.noDisplay).map(app => ({
-            name: app.name, hint: app.genericName, words: app.keywords.join(" "), icon: app.icon,
-            run: ["spawn"].concat(app.runInTerminal ? ["kitty"] : [], Array.from(app.command))
-        })).sort((a, b) => a.name.localeCompare(b.name));
         const open = root.windows.map(w => ({
-            name: w.title || w.app, symbol: "app-window", hint: "Open on workspace " + w.workspace, words: w.app,
+            name: w.title || w.app, symbol: "app-window", words: w.app,
+            hint: w.workspace === root.workspace ? "This workspace" : "Workspace " + w.workspace,
+            here: w.workspace === root.workspace,
             run: ["focus", String(w.id)]
         }));
-        const all = open.concat(root.actions, apps);
+        const all = open.filter(e => e.here).concat(open.filter(e => !e.here), root.actions, root.apps);
         if (wanted === "")
             return all;
         const starts = all.filter(e => e.name.toLowerCase().startsWith(wanted));
@@ -57,18 +82,32 @@ Scope {
         return starts.concat(holds);
     }
 
+    // Closes through the compositor, which keeps the state the overview follows too.
+    function close() {
+        root.shown = false;
+        Quickshell.execDetached([root.kit, "menu", "--close"]);
+    }
+
     function run(entry) {
         if (!entry)
             return;
-        root.shown = false;
+        root.close();
         // The compositor starts it, so apps do not inherit the shell's environment.
         Quickshell.execDetached(entry.shell ?? [root.kit].concat(entry.run));
     }
 
-    LazyLoader {
-        active: root.shown
-
+    // Made once at start and only shown or hidden after, so opening never waits for it to load.
+    Variants {
+        model: [Quickshell.screens.find(s => s.name === root.mainName) ?? Quickshell.screens[0]]
         PanelWindow {
+            id: panel
+            required property var modelData
+            screen: modelData
+            visible: root.shown
+            onVisibleChanged: if (visible) {
+                entry.text = "";
+                entry.forceActiveFocus();
+            }
             anchors {
                 top: true
                 bottom: true
@@ -83,13 +122,15 @@ Scope {
 
             MouseArea {
                 anchors.fill: parent
-                onClicked: root.shown = false
+                onClicked: root.close()
             }
 
             Appear {
+                // Shown with the window, so it fades in each time, not once at start.
+                shown: root.shown
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: parent.height * 0.18
-                width: 560
+                width: root.cardWidth
                 height: card.height
                 fromY: -12
 
@@ -115,7 +156,7 @@ Scope {
 
                         Item {
                             width: parent.width
-                            height: 40
+                            height: root.rowHeight
 
                             TextInput {
                                 id: entry
@@ -131,7 +172,7 @@ Scope {
                                     root.query = text;
                                     root.chosen = 0;
                                 }
-                                Keys.onEscapePressed: root.shown = false
+                                Keys.onEscapePressed: root.close()
                                 Keys.onUpPressed: root.chosen = Math.max(0, root.chosen - 1)
                                 Keys.onDownPressed: root.chosen = Math.min(root.results.length - 1, root.chosen + 1)
                                 Keys.onReturnPressed: root.run(root.results[root.chosen])
@@ -140,7 +181,7 @@ Scope {
                                 anchors.fill: entry
                                 verticalAlignment: Text.AlignVCenter
                                 visible: entry.text === ""
-                                text: "Search apps and actions"
+                                text: "Search apps, windows and actions"
                                 color: Theme.muted
                                 font.family: Theme.font
                                 font.pixelSize: Theme.fontSize * 1.3
@@ -156,7 +197,7 @@ Scope {
                         ListView {
                             id: list
                             width: parent.width
-                            height: Math.min(contentHeight, 8 * 40)
+                            height: Math.min(contentHeight, root.visibleRows * root.rowHeight)
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
                             model: root.results
@@ -166,7 +207,7 @@ Scope {
                                 required property var modelData
                                 required property int index
                                 width: list.width
-                                height: 40
+                                height: root.rowHeight
                                 radius: Theme.radius
                                 color: index === root.chosen ? Theme.surface : "transparent"
 
@@ -212,7 +253,7 @@ Scope {
                         Text {
                             visible: root.results.length === 0
                             width: parent.width
-                            height: 40
+                            height: root.rowHeight
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             text: "Nothing matches. Try fewer letters."
