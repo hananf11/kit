@@ -144,12 +144,10 @@ impl Demo {
     /// limit: a live choice always does, a restore does not when the session set its own.
     fn apply_input(&mut self, lock: bool) -> bool {
         let input = self.input.clone();
-        if lock {
-            if let Some(secs) = input.lock_after {
-                self.idle_limit = (secs > 0).then(|| Duration::from_secs(secs.into()));
-                // Counted from the choice, so shortening it never locks at once.
-                self.last_input = std::time::Instant::now();
-            }
+        if lock && let Some(secs) = input.lock_after {
+            self.idle_limit = (secs > 0).then(|| Duration::from_secs(secs.into()));
+            // Counted from the choice, so shortening it never locks at once.
+            self.last_input = std::time::Instant::now();
         }
         for device in &mut self.pointers {
             input.configure(device);
