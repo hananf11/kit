@@ -22,32 +22,6 @@ test or reproduction was executed.
 
 ---
 
-## 1. `apply` does not commit on the live tree when `rebuild` fails (invariant 2, atomic apply)
-
-- File: `src/store.rs`, `Store::apply`
-- Order: `copy_dir(draft, live)` → `git add` → `git commit` → `self.rebuild()` → `save(state)` → `discard`.
-- `live` (`repo/parts/<part>`) is overwritten and committed before `rebuild()` has checked that the
-  new version assembles. If `rebuild()` fails (e.g. `settings::validate` rejects the new part.toml,
-  or `assemble` errors), `apply` returns `Err`, but the repo already has the new commit and the
-  draft is still there. The next `apply`/`undo` reads from a repo that the active generation does
-  not match.
-- Invariant 2 says the last working version is kept until the new one has loaded. Here the new
-  part is written into the user's repo before it has been built at all. Only the `current` symlink
-  is protected; `repo/` is not.
-- **Confirmed in code.** Not run.
-- Suggested direction: build the candidate generation first (`build` into a new generation dir),
-  then write `repo`, then `activate`.
-
-## 2. `apply` and `undo` change `state.taken` / `history` after the commit, without rollback
-
-(Same root cause as #1.)
-
-- `Store::undo`: `git rm`, `git checkout`, `git commit`, `rebuild()`, then `state.taken.remove(...)`.
-- If `rebuild()` fails, the repo is already reverted, `state.json` is not saved, and the history
-  entry is still there. A retry of `undo` then pops the history entry again, which is wrong.
-- Same class as bug 1.
-- **Confirmed in code.** Not run.
-
 ## 3. `init` on a failed rebuild leaves a half state that `init` repairs by wiping `repo`/`upstream`
 
 - `Store::init` with no `state.json` deletes `repo` and `upstream` and recreates them. That is
@@ -63,18 +37,6 @@ test or reproduction was executed.
   also correct. **Not a bug.** Recorded because `safe()` also rewrites `live.json` through
   `live(...)` without going through `write_atomic` for the parts directory, and `run::supervise`
   may read `live.json` while it is being replaced. Not checked further.
-
-## 5. `merge_file` writes conflicted files into the draft with `<<<<<<<` markers, but `apply` only checks files directly in the draft dir
-
-- File: `src/store.rs` `Store::apply`, the conflict check iterates `fs::read_dir(&draft)` and only
-  looks at `file.is_file()` at the top level.
-- A conflict in a nested directory (`parts/<part>/sub/x.qml`) is not detected, so `apply` will
-  install a file with conflict markers.
-- Parts today are flat, but `copy_dir` supports subdirectories and `update::take` writes
-  `draft.join(name)` where `name` can contain `/` (path from `git diff --name-only` with the
-  prefix stripped).
-- **Confirmed in code** that the check does not recurse. Whether a nested part path can occur in
-  practice: **not run**.
 
 ## 6. `merge_file` keeps the user's binary copy silently when it differs from upstream
 
@@ -153,8 +115,6 @@ test or reproduction was executed.
   `KIT-PART-FAILED calendar` and `Error: preview failed; nothing was changed`. Repo HEAD stayed
   `ab70b15`. The draft was then discarded cleanly.
 - Agent sandbox (see #12), **withdrawn**: the sockets and home are hidden as intended.
-- Bug #1 (apply commits before rebuild): **not reproduced.** `apply` runs the preview gate first, so
-  a draft has to pass preview and still fail `rebuild` to trigger it. Not yet found a way to do that.
 
 ## Not yet checked (next pass)
 

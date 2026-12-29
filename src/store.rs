@@ -43,6 +43,22 @@ pub struct Store {
     pub config: PathBuf,
 }
 
+/// Every plain file under `dir`, recursively. Symlinks are skipped: `copy_dir` refuses them
+/// anyway, and following one could loop.
+fn files_under(dir: &Path) -> Result<Vec<PathBuf>> {
+    let mut out = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            out.extend(files_under(&entry.path())?);
+        } else if kind.is_file() {
+            out.push(entry.path());
+        }
+    }
+    Ok(out)
+}
+
 fn xdg(var: &str, fallback: &str) -> Result<PathBuf> {
     if let Some(dir) = env::var_os(var).filter(|v| !v.is_empty()) {
         return Ok(dir.into());
@@ -236,8 +252,8 @@ impl Store {
         self.activate(&self.build(&parts, &self.values()?, &theme::active(self)?)?)
     }
 
-    /// Creates a new generation without activating it.
-    pub fn build(&self, parts: &Path, values: &Values, theme: &Choice) -> Result<PathBuf> {
+    /// A fresh generation directory, with the number it will have.
+    fn next_generation(&self) -> Result<(PathBuf, u64)> {
         fs::create_dir_all(self.generations())?;
         let mut next = 0;
         for entry in fs::read_dir(self.generations())? {
@@ -245,15 +261,25 @@ impl Store {
                 next = next.max(n + 1);
             }
         }
-        let dir = self.generations().join(next.to_string());
-        assemble(parts, values, theme, &dir)?;
-        // Each holds copies of chosen files, so keep only enough to roll back to.
+        Ok((self.generations().join(next.to_string()), next))
+    }
+
+    /// Each generation holds copies of chosen files, so keep only enough to roll back to.
+    fn prune_generations(&self, next: u64) -> Result<()> {
         for old in 0..next.saturating_sub(KEPT_GENERATIONS) {
             let old = self.generations().join(old.to_string());
             if old.exists() && fs::read_link(self.current()).is_ok_and(|c| c != old) {
                 fs::remove_dir_all(old)?;
             }
         }
+        Ok(())
+    }
+
+    /// Creates a new generation without activating it.
+    pub fn build(&self, parts: &Path, values: &Values, theme: &Choice) -> Result<PathBuf> {
+        let (dir, next) = self.next_generation()?;
+        assemble(parts, values, theme, &dir)?;
+        self.prune_generations(next)?;
         Ok(dir)
     }
 
@@ -352,7 +378,7 @@ impl Store {
     }
 
     /// The live parts with one draft swapped in, staged in a scratch directory.
-    pub fn candidate(&self, part: &str) -> Result<PathBuf> {
+    fn staged(&self, part: &str) -> Result<PathBuf> {
         self.draft_info(part)?;
         let stage = self.data.join("candidate");
         if stage.exists() {
@@ -362,9 +388,60 @@ impl Store {
         copy_dir(&self.repo().join("parts"), &parts)?;
         fs::remove_dir_all(parts.join(part))?;
         copy_dir(&self.draft(part), &parts.join(part))?;
-        let shell = stage.join("shell");
+        Ok(parts)
+    }
+
+    /// The staged parts assembled as a shell, for the preview gate.
+    pub fn candidate(&self, part: &str) -> Result<PathBuf> {
+        let parts = self.staged(part)?;
+        let shell = self.data.join("candidate").join("shell");
         assemble(&parts, &self.values()?, &theme::active(self)?, &shell)?;
         Ok(shell)
+    }
+
+    /// The staged parts built as a generation that is not activated. The caller activates it only
+    /// once the repo holds the same code, so a build that fails changes nothing.
+    fn candidate_generation(&self, part: &str) -> Result<PathBuf> {
+        let parts = self.staged(part)?;
+        let (dir, next) = self.next_generation()?;
+        assemble(&parts, &self.values()?, &theme::active(self)?, &dir)?;
+        self.prune_generations(next)?;
+        Ok(dir)
+    }
+
+    /// Builds a generation with one part taken from a revision, without touching the repo. A
+    /// revision without the part leaves it out, which is how undoing a first apply removes it.
+    fn generation_from_rev(&self, part: &str, rev: &str) -> Result<PathBuf> {
+        let repo = self.repo();
+        let path = format!("parts/{part}");
+        let stage = self.data.join("candidate");
+        if stage.exists() {
+            fs::remove_dir_all(&stage)?;
+        }
+        let parts = stage.join("source");
+        copy_dir(&repo.join("parts"), &parts).with_context(|| "staging the parts")?;
+        fs::remove_dir_all(parts.join(part))?;
+        let names = git(&repo, &["ls-tree", "-r", "--name-only", rev, "--", &path])?;
+        for name in names.lines() {
+            // Path::strip_prefix, not str::strip_prefix: the latter keeps the leading slash,
+            // and joining an absolute path would replace the whole target.
+            let relative = Path::new(name)
+                .strip_prefix(Path::new(&path))
+                .with_context(|| format!("{name} is not under {path}"))?;
+            let target = parts.join(part).join(relative);
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::write(
+                &target,
+                git_bytes(&repo, &["show", &format!("{rev}:{name}")])?,
+            )
+            .with_context(|| format!("writing {name}"))?;
+        }
+        let (dir, next) = self.next_generation()?;
+        assemble(&parts, &self.values()?, &theme::active(self)?, &dir)?;
+        self.prune_generations(next)?;
+        Ok(dir)
     }
 
     pub fn diff(&self, part: &str) -> Result<String> {
@@ -390,17 +467,19 @@ impl Store {
             bail!("{part} changed since this draft was made; discard it and fork again");
         }
         let draft = self.draft(part);
-        for entry in fs::read_dir(&draft)? {
-            let file = entry?.path();
-            if file.is_file()
-                && fs::read(&file)?
-                    .split(|b| *b == b'\n')
-                    .any(|l| l.starts_with(b"<<<<<<< "))
+        // Every file, at any depth: a conflict in a subdirectory is still a conflict.
+        for file in files_under(&draft)? {
+            if fs::read(&file)?
+                .split(|b| *b == b'\n')
+                .any(|l| l.starts_with(b"<<<<<<< "))
             {
                 bail!("{} still has merge conflicts", file.display());
             }
         }
         let previous = self.head()?;
+        // Build the new version before the repo holds it, so a build that fails leaves the repo,
+        // the draft and the history exactly as they were (invariant 2).
+        let generation = self.candidate_generation(part)?;
         let live = repo.join(&path);
         fs::remove_dir_all(&live)?;
         copy_dir(&draft, &live)?;
@@ -414,7 +493,8 @@ impl Store {
                 &format!("{part}: apply draft"),
             ],
         )?;
-        self.rebuild()?;
+        self.changed()?;
+        self.activate(&generation)?;
         let mut state = self.state()?;
         if let Some(change) = &info.change {
             state.taken.insert(change.clone());
@@ -439,13 +519,24 @@ impl Store {
         };
         let repo = self.repo();
         let path = format!("parts/{part}");
+        // Build the version being returned to before the repo holds it, so a build that fails
+        // changes nothing and the history entry stays for a retry (invariant 2).
+        let existed = !git(
+            &repo,
+            &["ls-tree", "-r", "--name-only", &previous.rev, "--", &path],
+        )?
+        .is_empty();
+        let generation = self.generation_from_rev(part, &previous.rev)?;
         git(&repo, &["rm", "-rqf", &path])?;
-        git(&repo, &["checkout", &previous.rev, "--", &path])?;
+        if existed {
+            git(&repo, &["checkout", &previous.rev, "--", &path])?;
+        }
         git(
             &repo,
             &["commit", "--allow-empty", "-qm", &format!("{part}: undo")],
         )?;
-        self.rebuild()?;
+        self.changed()?;
+        self.activate(&generation)?;
         if let Some(change) = &previous.change {
             state.taken.remove(change);
         }
@@ -471,6 +562,98 @@ impl Store {
             println!("drafts:     {}", drafts.join(", "));
             println!("generation: {}", generation.display());
         }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn setup() -> Result<(tempfile::TempDir, Store)> {
+        let dir = tempfile::tempdir().context("a temporary directory")?;
+        let store = Store {
+            data: dir.path().join("kit"),
+            config: dir.path().join("config"),
+        };
+        store.init().context("init")?;
+        Ok((dir, store))
+    }
+
+    #[test]
+    fn a_draft_that_cannot_build_is_refused_before_the_repo_changes() -> Result<()> {
+        let (_dir, store) = setup()?;
+        store.fork("calendar")?;
+        write_atomic(&store.draft("calendar").join("part.toml"), "provides = [")?;
+        let before = store.head()?;
+        assert!(
+            store.apply("calendar").is_err(),
+            "a draft that cannot build must be refused"
+        );
+        assert_eq!(store.head()?, before, "the repo must not gain a commit");
+        assert!(store.draft("calendar").is_dir(), "the draft must stay");
+        assert!(
+            store
+                .state()?
+                .history
+                .get("calendar")
+                .is_none_or(Vec::is_empty),
+            "no history entry may be recorded"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_undo_keeps_its_history_entry() -> Result<()> {
+        let (_dir, store) = setup()?;
+        store.fork("calendar")?;
+        write_atomic(
+            &store.draft("calendar").join("main.qml"),
+            "import Quickshell\n\nShellRoot {}\n",
+        )?;
+        store.apply("calendar")?;
+        let applied = store.head()?;
+        assert_eq!(
+            store.state()?.history.get("calendar").map_or(0, Vec::len),
+            1
+        );
+        // Break another part, so the undo's build cannot assemble.
+        write_atomic(&store.repo().join("parts/font/part.toml"), "provides = [")?;
+        assert!(store.undo("calendar").is_err(), "the undo must fail");
+        assert_eq!(store.head()?, applied, "the repo must not be reverted");
+        assert_eq!(
+            store.state()?.history.get("calendar").map_or(0, Vec::len),
+            1,
+            "the entry must stay for a retry"
+        );
+        // Repair the part, and the undo works.
+        git(&store.repo(), &["checkout", "--", "parts/font"])
+            .with_context(|| "repairing the font part")?;
+        store.undo("calendar").with_context(|| "the second undo")?;
+        assert!(
+            store
+                .state()?
+                .history
+                .get("calendar")
+                .is_none_or(Vec::is_empty)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_conflict_in_a_subdirectory_is_refused() -> Result<()> {
+        let (_dir, store) = setup()?;
+        store.fork("calendar")?;
+        let nested = store.draft("calendar").join("sub/notes.txt");
+        fs::create_dir_all(nested.parent().context("the file has a parent folder")?)?;
+        fs::write(&nested, "<<<<<<< yours\nmiddle\n>>>>>>> theirs\n")?;
+        let before = store.head()?;
+        assert!(
+            store.apply("calendar").is_err(),
+            "the conflict must be refused"
+        );
+        assert_eq!(store.head()?, before, "the repo must not gain a commit");
+        assert!(store.draft("calendar").is_dir(), "the draft must stay");
         Ok(())
     }
 }
