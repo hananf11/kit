@@ -70,17 +70,6 @@ test or reproduction was executed.
 - **Not confirmed**: need `accepts` and `thumbnails` for File kind to decide. Flagged for the next
   read.
 
-## 11. `run::supervise` treats `"Failed to load configuration"` and `"KIT-PART-FAILED"` as failure but never checks `"ReferenceError"` / `"TypeError"` from the live shell
-
-- `preview::Report::new` counts `TypeError` and `ReferenceError` as errors for drafts. `run` only
-  looks for the two strings above. A QML `TypeError` at runtime in a part that loaded fine is not
-  treated as a failed generation, so `run` never rolls back for it.
-- Inconsistent with the preview gate: a draft that throws a TypeError is refused by `try`/`apply`
-  but if it reaches the live shell (for example via `set` path or a live-reloaded value) no
-  rollback happens.
-- **Confirmed in code** that the two checks differ. Not run.
-
-
 ## 13. Uncommitted `parts/controls/Network.qml`: a profile whose name differs from the SSID is listed as joinable
 
 - In progress, not committed. The change adds `activeSsid` and `current`. Parsing now uses

@@ -50,6 +50,9 @@ fn supervise(
     let mut child = start(generation, &log, &store.data)?;
     let started = Instant::now();
     let mut shown = None;
+    // This generation, not the rollback target: once it has run cleanly for PROVEN, a throw is
+    // runtime noise, and rolling back on it could loop.
+    let mut proven = false;
     let failed = loop {
         sleep(TICK);
         if fs::read_link(store.current())? != generation {
@@ -60,10 +63,7 @@ fn supervise(
         }
         let text = String::from_utf8_lossy(&fs::read(&log)?).into_owned();
         let loaded = text.contains("Configuration Loaded");
-        if text.contains("Failed to load configuration")
-            || text.contains("KIT-PART-FAILED")
-            || (!loaded && started.elapsed() > LOAD_LIMIT)
-        {
+        if log_failed(&text, proven) || (!loaded && started.elapsed() > LOAD_LIMIT) {
             break true;
         }
         // "Loaded" comes a moment before the first frame is on screen.
@@ -71,6 +71,7 @@ fn supervise(
             stop(old)?;
         }
         if loaded && started.elapsed() > PROVEN {
+            proven = true;
             *good = Some(generation.to_owned());
         }
     };
@@ -82,6 +83,16 @@ fn supervise(
         *old = Some(child);
     }
     Ok(failed)
+}
+
+/// Whether the shell log shows a generation that failed. A part that threw counts only while the
+/// generation is still proving itself: the preview gate refuses such a draft, and after the shell
+/// has proven itself a throw is runtime noise that rolling back could loop on.
+fn log_failed(text: &str, proven: bool) -> bool {
+    const FAILED: &[&str] = &["Failed to load configuration", "KIT-PART-FAILED"];
+    const THREW: &[&str] = &["TypeError", "ReferenceError"];
+    FAILED.iter().any(|needle| text.contains(needle))
+        || (!proven && THREW.iter().any(|needle| text.contains(needle)))
 }
 
 fn stop(shell: &mut Option<Child>) -> Result<()> {
@@ -195,5 +206,26 @@ pub fn run(store: &Store) -> Result<()> {
             }
             _ => bail!("safe mode failed too; check your quickshell installation"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::log_failed;
+
+    #[test]
+    fn a_throw_fails_only_before_the_generation_is_proven() {
+        assert!(log_failed("qml: TypeError: x is not a function", false));
+        assert!(!log_failed("qml: TypeError: x is not a function", true));
+        assert!(log_failed("qml: ReferenceError: y is not defined", false));
+        assert!(!log_failed("qml: ReferenceError: y is not defined", true));
+    }
+
+    #[test]
+    fn a_load_failure_always_fails_and_a_clean_log_never_does() {
+        assert!(log_failed("Failed to load configuration", true));
+        assert!(log_failed("qml: KIT-PART-FAILED calendar", true));
+        assert!(!log_failed(" INFO: Configuration Loaded", true));
+        assert!(!log_failed("", false));
     }
 }
