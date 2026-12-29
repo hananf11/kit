@@ -184,6 +184,8 @@ pub(crate) struct Demo {
     pub(crate) pointers: Vec<smithay::reexports::input::Device>,
     /// Lock after this long without input; `None` turns auto-lock off.
     pub(crate) idle_limit: Option<Duration>,
+    /// Whether `KIT_IDLE_LOCK_SECS` set the limit, so a saved lock time does not override it.
+    pub(crate) idle_from_env: bool,
     pub(crate) last_input: Instant,
     /// Super is down and nothing else has been pressed since: letting go opens the menu.
     pub(crate) super_tap: bool,
@@ -216,6 +218,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let source = ListeningSocketSource::new_auto()?;
     let socket = source.socket_name().to_os_string();
+    // A limit set on purpose for this session; `None` when the variable is unset or unreadable.
+    let idle_env = std::env::var("KIT_IDLE_LOCK_SECS")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok());
     let mut state = Demo {
         start: Instant::now(),
         socket: socket.clone(),
@@ -265,10 +271,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         input: Default::default(),
         privacy: privacy::Privacy::watch(),
         pointers: Vec::new(),
-        idle_limit: match std::env::var("KIT_IDLE_LOCK_SECS")
-            .ok()
-            .and_then(|v| v.parse().ok())
-        {
+        idle_from_env: idle_env.is_some(),
+        idle_limit: match idle_env {
             Some(0) => None,
             secs => Some(Duration::from_secs(secs.unwrap_or(300))),
         },

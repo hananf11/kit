@@ -134,15 +134,22 @@ impl Demo {
                 eprintln!("kit-compositor: ignoring saved input setting {key} {value}");
             }
         }
-        self.apply_input();
+        // A limit set on purpose for this session (KIT_IDLE_LOCK_SECS) wins over the saved one,
+        // so `KIT_IDLE_LOCK_SECS=0` stays unlocked even after a lock time was chosen earlier.
+        // The saved value is kept, so choosing another one still works.
+        self.apply_input(!self.idle_from_env);
     }
 
-    fn apply_input(&mut self) -> bool {
+    /// Applies the input settings. `lock` decides whether the saved lock time reaches the idle
+    /// limit: a live choice always does, a restore does not when the session set its own.
+    fn apply_input(&mut self, lock: bool) -> bool {
         let input = self.input.clone();
-        if let Some(secs) = input.lock_after {
-            self.idle_limit = (secs > 0).then(|| Duration::from_secs(secs.into()));
-            // Counted from the choice, so shortening it never locks at once.
-            self.last_input = std::time::Instant::now();
+        if lock {
+            if let Some(secs) = input.lock_after {
+                self.idle_limit = (secs > 0).then(|| Duration::from_secs(secs.into()));
+                // Counted from the choice, so shortening it never locks at once.
+                self.last_input = std::time::Instant::now();
+            }
         }
         for device in &mut self.pointers {
             input.configure(device);
@@ -164,9 +171,9 @@ impl Demo {
         if !self.input.take(key, value) {
             return false;
         }
-        if !self.apply_input() {
+        if !self.apply_input(true) {
             self.input = before;
-            self.apply_input();
+            self.apply_input(true);
             return false;
         }
         eprintln!("kit-compositor: input {key} {value}");

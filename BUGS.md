@@ -268,15 +268,6 @@ Read in code. Not run live unless stated.
   count, so it does not lock at once either. Both cases are fine.
 - **Not a bug.**
 
-### N8. Lock-after uses the compositor's idle clock, but `KIT_IDLE_LOCK_SECS` in the environment overrides the saved setting on start
-- `compositor/src/main.rs:260` reads `KIT_IDLE_LOCK_SECS` to set `idle_limit`. `restore_input` then applies the
-  saved `lock-after`, which overwrites it. So the environment variable only sets the value until the saved
-  file is read. The `try` script documents `KIT_IDLE_LOCK_SECS=0` as a way to turn the lock off, and that
-  only works when no saved `lock-after` exists.
-- Real effect: a developer who runs `KIT_IDLE_LOCK_SECS=0 scripts/try` after choosing a lock time in the
-  trial gets the saved lock time back, not "never".
-- **Confirmed in code** from the restore order. Not run.
-
 ### N9. The Power section in the README says the feature is partial, but the Settings page shows no hint
 - README: "Turning the screen off and what closing the lid are not handled yet." DESIGN.md "Empty and absent
   states are written": the page should say what is not available, not only the README.
