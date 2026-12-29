@@ -97,9 +97,12 @@ Column {
     // Bluetooth's adapter: whether one is there, and whether it is on.
     property bool hasBluetooth: false
     property bool bluetoothOn: false
+    // The adapter's state is only shown once `show` confirms it, so a failed command leaves the
+    // switch where it was and says so, instead of promising a state the adapter never reached.
     function bluetoothPower(on) {
-        root.bluetoothOn = on;
-        Quickshell.execDetached(["bluetoothctl", "power", on ? "on" : "off"]);
+        root.problem = "";
+        btPower.command = ["bluetoothctl", "power", on ? "on" : "off"];
+        btPower.running = true;
     }
     function power(on) {
         root.enabled_ = on;
@@ -130,12 +133,14 @@ Column {
         interval: 4000
         onTriggered: root.forgetting = false
     }
-    onListChanged: if (list) {
+    onListChanged: {
+        // What was being done or reported belongs to the list; it does not follow back to the menu.
         root.managing = false;
         root.asking = "";
         root.failed = "";
         root.problem = "";
-        root.refresh();
+        if (list)
+            root.refresh();
     }
 
     Process {
@@ -199,10 +204,32 @@ Column {
     }
     // How often the Bluetooth devices are asked after, in milliseconds.
     readonly property int deviceCheck: 3000
-    // A connected device is disconnected; any other is connected.
+    // A connected device is disconnected; any other is connected. The result is reported, so a
+    // device that is off or out of range does not keep its row saying "Connect" in silence.
     function toggleDevice(address) {
+        if (btDevice.running)
+            return;
+        root.problem = "";
         const verb = root.isConnected(address) ? "disconnect" : "connect";
-        Quickshell.execDetached(["bluetoothctl", verb, address]);
+        btDevice.command = ["bluetoothctl", verb, address];
+        btDevice.running = true;
+    }
+    Process {
+        id: btPower
+        stderr: StdioCollector {}
+        onExited: code => {
+            root.problem = code === 0 ? "" : "Could not change Bluetooth's power. Try again.";
+            bluetoothState.running = true;
+        }
+    }
+    Process {
+        id: btDevice
+        stderr: StdioCollector {}
+        onExited: code => {
+            root.problem = code === 0 ? "" : "Could not change this device. Try again.";
+            pairedList.running = true;
+            connectedList.running = true;
+        }
     }
     Timer {
         interval: root.deviceCheck
@@ -210,9 +237,14 @@ Column {
         repeat: true
         triggeredOnStart: true
         onTriggered: {
+            // The adapter is asked every time, so one that appears or is switched on is noticed;
+            // the device lists only while it is on, instead of three processes a machine with no
+            // adapter runs forever.
             bluetoothState.running = true;
-            pairedList.running = true;
-            connectedList.running = true;
+            if (root.hasBluetooth && root.bluetoothOn) {
+                pairedList.running = true;
+                connectedList.running = true;
+            }
         }
     }
     Process {

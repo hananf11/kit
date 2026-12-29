@@ -133,6 +133,9 @@ block = "high"     # off | low | medium | high
 
 A scan with no findings is not proof that code is harmless.
 
+Images are the exception: a `.jpg` change is not read as text, so a real picture is loaded as one.
+A file that is not really a JPEG is reported and blocked instead.
+
 ## Limits
 
 - Installing a newer `kit` puts its built-in parts in safe mode without a scan; scans cover updates to your own parts.

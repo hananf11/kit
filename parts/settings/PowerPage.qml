@@ -75,6 +75,12 @@ Column {
                 }
             }
         }
+        // A click answers at once; while the command runs, say that it is working.
+        Label {
+            visible: choose.running
+            text: "Changing the power mode\u2026"
+            color: Theme.muted
+        }
         Label {
             visible: view.manager === "auto-cpufreq"
             width: parent.width
@@ -87,12 +93,20 @@ Column {
             width: parent.width
             wrapMode: Text.Wrap
             color: Theme.danger
-            text: "The mode was not changed. It may need an administrator password, which Kit cannot ask for yet."
+            // Names what happened and a next step, without claiming the one cause it cannot know.
+            text: "The power mode was not changed. It may need an administrator password, which Kit cannot ask for yet; try making the change from a terminal."
         }
         Label {
             visible: view.mode === ""
             text: "This system has no power modes to choose from."
             color: Theme.muted
+        }
+        // What the README says is not handled, so the page does not leave it unsaid.
+        Label {
+            width: parent.width
+            wrapMode: Text.Wrap
+            color: Theme.muted
+            text: "Turning the screen off and what closing the lid does are not handled yet."
         }
     }
 }

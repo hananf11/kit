@@ -217,8 +217,9 @@ Rectangle {
                             delegate: Text {
                                 required property int weekNumber
                                 text: weekNumber
+                                // Muted on its own meets the contrast rule; an opacity under it
+                                // would drop it below.
                                 color: Theme.muted
-                                opacity: 0.6
                                 font.family: Theme.font
                                 font.pixelSize: Theme.smallFontSize
                                 horizontalAlignment: Text.AlignHCenter
@@ -250,12 +251,14 @@ Rectangle {
                                 Text {
                                     anchors.centerIn: parent
                                     text: day.model.day
+                                    // The month's days are content, weekends included: muting them
+                                    // read as "you cannot pick this". Other months' days are muted,
+                                    // which still meets the contrast rule, instead of a faint opacity.
                                     color: day.model.today && day.inMonth ? Theme.background
-                                        : day.model.date.getDay() % 6 === 0 ? Theme.muted : Theme.text
+                                        : day.inMonth ? Theme.text : Theme.muted
                                     font.family: Theme.font
                                     font.pixelSize: Theme.fontSize
                                     font.bold: day.model.today && day.inMonth
-                                    opacity: day.inMonth ? 1 : 0.3
                                 }
                             }
                         }
