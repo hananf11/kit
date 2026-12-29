@@ -408,8 +408,10 @@ Column {
         label: root.forgetting ? "Click again to forget" : "Forget this network"
         onPicked: root.forget()
     }
+    // Not gated on the list: a Bluetooth failure is reported in the menu's main view too, where
+    // the switch and device rows sit just below this.
     Text {
-        visible: root.list && root.problem !== ""
+        visible: root.problem !== ""
         leftPadding: Theme.space
         width: root.width
         wrapMode: Text.Wrap

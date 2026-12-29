@@ -1,5 +1,6 @@
 mod agent;
 mod files;
+mod generation;
 mod palette;
 mod parts;
 mod preview;

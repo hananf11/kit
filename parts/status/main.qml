@@ -381,18 +381,6 @@ Row {
                             onPicked: network.toggleDevice(modelData.address)
                         }
                     }
-                    // What a Bluetooth click could not do. The rows keep their old state until a
-                    // poll confirms it, so the failure is named here instead of passing in silence.
-                    Text {
-                        visible: root.view === "" && network.problem !== ""
-                        width: parent.width
-                        leftPadding: Theme.space
-                        wrapMode: Text.Wrap
-                        text: network.problem
-                        color: Theme.danger
-                        font.family: Theme.font
-                        font.pixelSize: Theme.smallFontSize
-                    }
                     Repeater {
                         id: extra
                         model: Controls.list
