@@ -9,7 +9,7 @@ use crate::{
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
 };
@@ -315,17 +315,48 @@ pub fn live(parts: &Path, values: &Values, theme: &Choice, folder: &Path) -> Res
     };
     let text = serde_json::json!({ "theme": theme, "settings": chosen });
     write_atomic(&folder.join("live.json"), &text.to_string())?;
-    // Copies of pictures no longer chosen.
-    if let Ok(files) = fs::read_dir(folder.join("files")) {
-        let used = text.to_string();
-        for file in files {
-            let file = file?;
-            if !used.contains(file.file_name().to_string_lossy().as_ref()) {
-                fs::remove_file(file.path())?;
-            }
+    prune_files(folder, &text)?;
+    Ok(())
+}
+
+/// Removes copies of pictures no longer chosen. A copy is kept only when `live.json` names it
+/// exactly: a substring match would keep a copy whose name happens to sit inside another name,
+/// and would delete a chosen copy whose name is escaped in the JSON text.
+fn prune_files(folder: &Path, live: &serde_json::Value) -> Result<()> {
+    let used = chosen_files(live);
+    let Ok(files) = fs::read_dir(folder.join("files")) else {
+        return Ok(()); // no copies were ever made
+    };
+    for file in files {
+        let file = file?;
+        if !used.contains(file.file_name().to_string_lossy().as_ref()) {
+            fs::remove_file(file.path())?;
         }
     }
     Ok(())
+}
+
+/// The file names `live.json` names under `settings`, without their `files/` prefix.
+fn chosen_files(live: &serde_json::Value) -> BTreeSet<String> {
+    let mut used = BTreeSet::new();
+    let Some(settings) = live.get("settings").and_then(serde_json::Value::as_object) else {
+        return used;
+    };
+    for part in settings.values() {
+        let Some(values) = part.as_object() else {
+            continue;
+        };
+        for value in values.values() {
+            let chosen = value
+                .get("file")
+                .and_then(serde_json::Value::as_str)
+                .and_then(|name| name.strip_prefix("files/"));
+            if let Some(bare) = chosen {
+                used.insert(bare.to_owned());
+            }
+        }
+    }
+    used
 }
 
 fn from_wallpaper(picture: Option<PathBuf>) -> Result<Theme> {
@@ -451,4 +482,49 @@ pub fn check_name(name: &str) -> Result<()> {
         bail!("invalid part name \"{name}\": use a-z, 0-9 and -");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_files_live_json_names_exactly_are_kept() -> Result<()> {
+        let dir = tempfile::tempdir().context("a temporary directory")?;
+        let files = dir.path().join("files");
+        fs::create_dir_all(&files)?;
+        fs::write(files.join("wallpaper-picture-aa.jpg"), "x")?;
+        // A name that sits only inside the chosen name must not be kept.
+        fs::write(files.join("aa.jpg"), "x")?;
+        // A name escaped in the JSON text must still be found.
+        fs::write(files.join(r#"weird.jpg"z"#), "x")?;
+        fs::write(files.join("unrelated.jpg"), "x")?;
+        let live = serde_json::json!({
+            "theme": {},
+            "settings": {
+                "wallpaper": {
+                    "picture": { "file": "files/wallpaper-picture-aa.jpg" },
+                    "other": { "file": r#"files/weird.jpg"z"# }
+                }
+            }
+        });
+        prune_files(dir.path(), &live)?;
+        assert!(
+            files.join("wallpaper-picture-aa.jpg").is_file(),
+            "the chosen copy stays"
+        );
+        assert!(
+            files.join(r#"weird.jpg"z"#).is_file(),
+            "a name escaped in JSON is still found"
+        );
+        assert!(
+            !files.join("aa.jpg").exists(),
+            "a substring of a chosen name is not kept"
+        );
+        assert!(
+            !files.join("unrelated.jpg").exists(),
+            "an unchosen copy is removed"
+        );
+        Ok(())
+    }
 }

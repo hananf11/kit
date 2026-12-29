@@ -70,18 +70,6 @@ test or reproduction was executed.
 - **Not confirmed**: need `accepts` and `thumbnails` for File kind to decide. Flagged for the next
   read.
 
-## 10. `live()` deletes files in `live/files/` whose names do not appear in `live.json` text, by substring match
-
-- File: `src/parts.rs` `live`. `used = text.to_string()`; a file is kept only if its name is a
-  substring of that JSON.
-- Substring match means `wall.jpg` is kept if `old-wall.jpg` appears in the text, and a chosen
-  file whose name is escaped in JSON (a name with a `"` or `\`) would never match and get deleted
-  while still in use. File names with `\` or unicode escapes are the failing case.
-- Also: any file in `folder/files` is removed on every `live()` call, including files being
-  written by `settings::file` / `library` in the same moment, which is a race with the running
-  shell reading them.
-- **Confirmed in code.** The substring logic is certain; the escaping failure needs a test. Not run.
-
 ## 11. `run::supervise` treats `"Failed to load configuration"` and `"KIT-PART-FAILED"` as failure but never checks `"ReferenceError"` / `"TypeError"` from the live shell
 
 - `preview::Report::new` counts `TypeError` and `ReferenceError` as errors for drafts. `run` only
