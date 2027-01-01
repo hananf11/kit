@@ -20,3 +20,10 @@ Feature: Screen lock
     And the lock screen crashes
     Then a new lock screen appears without unlocking
     And the right password brings the desktop back
+
+  Scenario: a lock screen that hangs is replaced
+    Given a running desktop
+    When I lock it by running kit lock
+    And the first lock screen hangs
+    Then a working lock screen replaces it within the deadline
+    And the right password brings the desktop back

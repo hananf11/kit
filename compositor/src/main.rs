@@ -2,6 +2,7 @@
 //! Floats windows centred, Alt+Left/Right snap, Alt+Enter kitty, Alt+Q close, compositor-drawn dusk
 //! title bars, wlr layer-shell, ext-foreign-toplevel-list and ext-session-lock.
 mod arrange;
+mod awake;
 mod control;
 mod cursor;
 mod devices;
@@ -186,7 +187,8 @@ pub(crate) struct Demo {
     pub(crate) idle_limit: Option<Duration>,
     /// Whether `KIT_IDLE_LOCK_SECS` set the limit, so a saved lock time does not override it.
     pub(crate) idle_from_env: bool,
-    pub(crate) last_input: Instant,
+    /// When input last happened, on the clock that keeps counting in suspend.
+    pub(crate) last_input: Duration,
     /// Super is down and nothing else has been pressed since: letting go opens the menu.
     pub(crate) super_tap: bool,
     /// Whether the menu and overview are showing.
@@ -195,6 +197,11 @@ pub(crate) struct Demo {
     pub(crate) inhibitors: Vec<WlSurface>,
     pub(crate) locker: Option<Child>,
     pub(crate) locker_started: Instant,
+    /// A lock has been asked for and the session is not locked yet, so a lock screen that fails or
+    /// hangs is replaced rather than forgotten.
+    pub(crate) lock_wanted: bool,
+    /// How long a lock screen may take to lock before it is replaced.
+    pub(crate) lock_deadline: Duration,
     pub(crate) drm: Option<drm::Drm>,
     pub(crate) dmabuf: DmabufState,
 }
@@ -276,12 +283,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Some(0) => None,
             secs => Some(Duration::from_secs(secs.unwrap_or(300))),
         },
-        last_input: Instant::now(),
+        last_input: awake::now(),
         super_tap: false,
         menu_open: false,
         inhibitors: vec![],
         locker: None,
         locker_started: Instant::now(),
+        lock_wanted: false,
+        lock_deadline: std::env::var("KIT_LOCK_DEADLINE_SECS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .map_or(lock::LOCK_DEADLINE, Duration::from_secs),
         drm: None,
         dmabuf: DmabufState::new(),
     };

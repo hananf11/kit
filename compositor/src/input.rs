@@ -82,7 +82,7 @@ impl Demo {
         p: Point<f64, Logical>,
         time: smithay::backend::input::InputTime,
     ) {
-        self.last_input = Instant::now();
+        self.touch();
         // Onto a neighbouring screen, but never into the space beside one.
         let inside = self.geometry(self.screen_at(p)).to_f64();
         let p: Point<f64, Logical> = (
@@ -168,7 +168,7 @@ impl Demo {
 
     /// Scrolling, from a wheel or a touchpad.
     pub(crate) fn pointer_axis<B: InputBackend>(&mut self, event: B::PointerAxisEvent) {
-        self.last_input = Instant::now();
+        self.touch();
         let source = event.source();
         let mut frame = AxisFrame::new(Event::time(&event)).source(source);
         for axis in [Axis::Horizontal, Axis::Vertical] {
@@ -226,7 +226,7 @@ impl Demo {
         state: ButtonState,
         time: smithay::backend::input::InputTime,
     ) {
-        self.last_input = Instant::now();
+        self.touch();
         // Super+click is a different shortcut, not a tap.
         self.super_tap = false;
         let p = self.pos;
@@ -352,7 +352,7 @@ impl Demo {
         state: KeyState,
         time: smithay::backend::input::InputTime,
     ) {
-        self.last_input = Instant::now();
+        self.touch();
         let Some(kb) = self.seat.get_keyboard() else {
             return;
         };

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Stands in front of the lock screen: the first time it is run it hangs without ever locking, as a
+# lock screen that is stuck would. After that it runs the real one.
+marker="$KIT_FAKES_LOG.hung"
+if [ ! -e "$marker" ]; then
+  touch "$marker"
+  exec sleep 3600
+fi
+exec "$@"

@@ -38,7 +38,8 @@ export KIT_SETTINGS="env XDG_DATA_HOME=$trial/data XDG_CONFIG_HOME=$trial/config
 # The demo's password is always "password" (demo-auth.sh); your own password is never involved.
 # An enrolled fingerprint also unlocks, outside containers. The lock helper is named by path: a
 # bare name would be looked up in PATH, where this folder is not.
-export KIT_LOCK="env KIT_LOCK_DATA=$trial/data KIT_LOCK_USER=${USER:-$(id -un)} KIT_LOCK_AUTH=$PWD/compositor/demo-auth.sh compositor/lock-client.sh"
+# A test can set KIT_LOCK_WRAP to a program that takes the lock command as its arguments.
+export KIT_LOCK="${KIT_LOCK_WRAP:-} env KIT_LOCK_DATA=$trial/data KIT_LOCK_USER=${USER:-$(id -un)} KIT_LOCK_AUTH=$PWD/compositor/demo-auth.sh compositor/lock-client.sh"
 
 echo "Alt+D action menu, Alt+1-9 workspaces (with Shift moves the window), Alt+Tab next window."
 echo "Alt+arrows snap, Alt+Enter terminal, Alt+Q close, Alt+S settings, Alt+L lock (the password is: password)."

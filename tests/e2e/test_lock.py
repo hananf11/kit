@@ -1,4 +1,5 @@
 import shutil
+import time
 
 from desktop import IDLE_SECONDS, REPO, wait
 from pytest_bdd import given, parsers, scenarios, then, when
@@ -27,6 +28,9 @@ def running_desktop(desktop):
 @when(parsers.parse("I lock it by {way}"))
 def lock(desktop, way):
     WAYS[way](desktop)
+    # A scenario with a broken lock screen checks for itself what happens next.
+    if desktop.extra_env:
+        return
     wait("the lock", lambda: desktop.logged("session locked"), IDLE_SECONDS + 15)
     wait("the lock screen", lambda: lock_screen_is_drawn(desktop))
 
@@ -80,5 +84,20 @@ def crash(desktop):
 @then("a new lock screen appears without unlocking")
 def replaced(desktop):
     wait("a new lock screen", lambda: desktop.logged("session locked") == 2)
+    wait("the lock screen", lambda: lock_screen_is_drawn(desktop))
+    assert not desktop.logged("session unlocked")
+
+
+@when("the first lock screen hangs")
+def hangs(desktop):
+    wait("the lock screen to start", lambda: desktop.logged("lock screen started"), 10)
+    time.sleep(1)
+    assert not desktop.logged("session locked")
+
+
+@then("a working lock screen replaces it within the deadline")
+def replaces(desktop):
+    wait("it to be replaced", lambda: desktop.logged("did not lock in time"), 15)
+    wait("the lock", lambda: desktop.logged("session locked"), 30)
     wait("the lock screen", lambda: lock_screen_is_drawn(desktop))
     assert not desktop.logged("session unlocked")

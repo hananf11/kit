@@ -2,8 +2,19 @@
 
 use crate::*;
 
+/// Quickshell takes a few seconds to come up, more on a slow machine; past this it is stuck.
+pub(crate) const LOCK_DEADLINE: Duration = Duration::from_secs(30);
+/// Between tries when a lock screen would not start.
+const RETRY: Duration = Duration::from_secs(2);
+
 impl Demo {
+    /// Input happened: the idle time starts again.
+    pub(crate) fn touch(&mut self) {
+        self.last_input = awake::now();
+    }
+
     pub(crate) fn start_locker(&mut self) {
+        self.lock_wanted = true;
         if self.locker.is_some() {
             return;
         }
@@ -26,7 +37,10 @@ impl Demo {
             .env_remove("DISPLAY")
             .spawn()
         {
-            Ok(child) => self.locker = Some(child),
+            Ok(child) => {
+                eprintln!("kit-compositor: lock screen started");
+                self.locker = Some(child);
+            }
             Err(err) => eprintln!("kit-compositor: failed to start the lock screen: {err}"),
         }
     }
@@ -41,21 +55,45 @@ impl Demo {
         }
         self.inhibitors.retain(|s| s.is_alive());
         if !self.inhibitors.is_empty() {
-            self.last_input = Instant::now();
+            self.touch();
         }
         if self.locked {
             // The session stays locked and blank until a new lock screen takes over.
-            if self.locker.is_none() && self.locker_started.elapsed() > Duration::from_secs(2) {
+            if self.locker.is_none() && self.locker_started.elapsed() > RETRY {
                 eprintln!("kit-compositor: lock screen is gone, starting another");
                 self.lock_surfaces.clear();
                 self.start_locker();
             }
-        } else if self
-            .idle_limit
-            .is_some_and(|limit| self.last_input.elapsed() >= limit)
-        {
+            return;
+        }
+        // The idle time is not restarted here. It restarts on unlock, so a lock screen that never
+        // came up is replaced at once instead of after another full wait.
+        if !self.lock_wanted && awake::lock_due(self.idle_limit, self.idle()) {
             eprintln!("kit-compositor: idle, locking");
-            self.last_input = Instant::now();
+            self.start_locker();
+        }
+        self.keep_trying_to_lock();
+    }
+
+    pub(crate) fn idle(&self) -> Duration {
+        awake::idle_for(awake::now(), self.last_input)
+    }
+
+    /// A lock that was asked for must happen: a lock screen that would not start is started again,
+    /// and one that started but never locked is replaced.
+    fn keep_trying_to_lock(&mut self) {
+        if !self.lock_wanted {
+            return;
+        }
+        if let Some(child) = &mut self.locker
+            && self.locker_started.elapsed() > self.lock_deadline
+        {
+            eprintln!("kit-compositor: the lock screen did not lock in time, replacing it");
+            let _ = child.kill();
+            let _ = child.wait();
+            self.locker = None;
+        }
+        if self.locker.is_none() && self.locker_started.elapsed() >= RETRY {
             self.start_locker();
         }
     }

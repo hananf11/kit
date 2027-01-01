@@ -101,6 +101,8 @@ class Desktop:
     def __init__(self, idle_seconds=0):
         # Set by a scenario that needs animations slowed; see conftest.py.
         self.motion_slow = None
+        # More of the environment the desktop starts with, for a scenario that needs it.
+        self.extra_env = {}
         self.idle_seconds = idle_seconds
         self.dir = Path(tempfile.mkdtemp(prefix="kit-e2e-"))
         self.run_dir = self.dir / "run"
@@ -160,6 +162,7 @@ class Desktop:
             KIT_TRY_DIR=str(self.dir / "trial"),
             KIT_IDLE_LOCK_SECS=str(self.idle_seconds),
             KIT_LOG_POINTER="1",
+            **self.extra_env,
             # A test may slow animations to sample their middle; nothing else leaks in.
             **({"KIT_MOTION_SLOW": self.motion_slow} if self.motion_slow else {}),
         )

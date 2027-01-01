@@ -258,14 +258,16 @@ impl SessionLockHandler for Demo {
     fn lock(&mut self, confirmation: SessionLocker) {
         eprintln!("kit-compositor: session locked");
         self.locked = true;
+        self.lock_wanted = false;
         confirmation.lock();
         self.focus_top();
     }
     fn unlock(&mut self) {
         eprintln!("kit-compositor: session unlocked");
         self.locked = false;
+        self.lock_wanted = false;
         self.lock_surfaces.clear();
-        self.last_input = Instant::now();
+        self.touch();
         self.focus_top();
     }
     fn new_surface(&mut self, surface: LockSurface, wanted: WlOutput) {
@@ -291,7 +293,7 @@ impl IdleInhibitHandler for Demo {
     }
     fn uninhibit(&mut self, surface: WlSurface) {
         self.inhibitors.retain(|s| *s != surface);
-        self.last_input = Instant::now();
+        self.touch();
     }
 }
 

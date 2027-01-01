@@ -22,6 +22,12 @@ def desktop(request):
     # A scenario that samples the middle of an animation asks for it to be slowed.
     if "glides" in request.node.name:
         desktop.motion_slow = "12"
+    if "hangs" in request.node.name:
+        # A lock screen that starts and never locks. It is replaced after the deadline.
+        desktop.extra_env = {
+            "KIT_LOCK_DEADLINE_SECS": "4",
+            "KIT_LOCK_WRAP": str(REPO / "tests/e2e/fakes/hang-once"),
+        }
     request.node.desktop = desktop
     try:
         try:
