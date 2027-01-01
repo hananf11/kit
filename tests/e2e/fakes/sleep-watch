@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stands in for watching logind: whatever a test appends to this file is what logind "said".
+: >>"$KIT_FAKES_LOG.sleep"
+exec tail -n 0 -F "$KIT_FAKES_LOG.sleep" 2>/dev/null

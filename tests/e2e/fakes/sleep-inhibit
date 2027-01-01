@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stands in for systemd-inhibit: holds until its input closes, as the real one does.
+echo "sleep inhibitor held" >>"$KIT_FAKES_LOG"
+cat >/dev/null
+echo "sleep inhibitor released" >>"$KIT_FAKES_LOG"

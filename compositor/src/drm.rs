@@ -15,7 +15,10 @@ use smithay::{
             output::{DrmOutput, DrmOutputManager, DrmOutputRenderElements},
         },
         egl::{EGLContext, EGLDisplay},
-        input::{Event, InputEvent, KeyboardKeyEvent, PointerButtonEvent, PointerMotionEvent},
+        input::{
+            Event, InputEvent, KeyboardKeyEvent, PointerButtonEvent, PointerMotionEvent, Switch,
+            SwitchState, SwitchToggleEvent,
+        },
         libinput::{LibinputInputBackend, LibinputSessionInterface},
         renderer::gles::GlesRenderer,
         session::{Event as SessionEvent, Session, libseat::LibSeatSession},
@@ -172,6 +175,14 @@ pub fn start(
             InputEvent::PointerMotion { event } => {
                 let to = s.pos + event.delta();
                 s.pointer_motion(to, Event::time(&event));
+            }
+            InputEvent::SwitchToggle { event } => {
+                // Both libinput and smithay name these methods; smithay's says which switch it was.
+                if SwitchToggleEvent::<LibinputInputBackend>::switch(&event) == Some(Switch::Lid)
+                    && SwitchToggleEvent::<LibinputInputBackend>::state(&event) == SwitchState::On
+                {
+                    s.lid_closed();
+                }
             }
             InputEvent::PointerAxis { event } => s.pointer_axis::<LibinputInputBackend>(event),
             InputEvent::PointerButton { event } => {

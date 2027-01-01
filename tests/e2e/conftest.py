@@ -28,6 +28,11 @@ def desktop(request):
             "KIT_LOCK_DEADLINE_SECS": "4",
             "KIT_LOCK_WRAP": str(REPO / "tests/e2e/fakes/hang-once"),
         }
+    if "slow" in request.node.name:
+        # A lock screen that starts and never locks, so the machine must be let sleep regardless.
+        desktop.extra_env = {
+            "KIT_LOCK_WRAP": str(REPO / "tests/e2e/fakes/hang-forever")
+        }
     request.node.desktop = desktop
     try:
         try:

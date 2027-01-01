@@ -139,6 +139,9 @@ class Desktop:
         self.fakes = self.dir / "fakes.log"
         self.env["KIT_FAKES_LOG"] = str(self.fakes)
         self.env["PATH"] = f"{REPO}/tests/e2e/fakes:{self.env['PATH']}"
+        # Stand-ins for logind, so no test reaches the real machine's sleep.
+        self.env["KIT_SLEEP_WATCH"] = f"{REPO}/tests/e2e/fakes/sleep-watch"
+        self.env["KIT_SLEEP_INHIBIT"] = f"{REPO}/tests/e2e/fakes/sleep-inhibit"
         # The real camera must not count: a file of this name stands in for one.
         self.env["KIT_CAMERA_PREFIX"] = str(self.dir / "camera")
         self.ipc = self.run_dir / "test.sock"

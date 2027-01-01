@@ -19,6 +19,7 @@ mod privacy;
 mod render;
 mod scale;
 mod screens;
+mod sleep;
 mod snap;
 mod window;
 
@@ -200,6 +201,7 @@ pub(crate) struct Demo {
     /// A lock has been asked for and the session is not locked yet, so a lock screen that fails or
     /// hangs is replaced rather than forgotten.
     pub(crate) lock_wanted: bool,
+    pub(crate) sleep: sleep::Sleep,
     /// How long a lock screen may take to lock before it is replaced.
     pub(crate) lock_deadline: Duration,
     pub(crate) drm: Option<drm::Drm>,
@@ -290,6 +292,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         locker: None,
         locker_started: Instant::now(),
         lock_wanted: false,
+        sleep: Default::default(),
         lock_deadline: std::env::var("KIT_LOCK_DEADLINE_SECS")
             .ok()
             .and_then(|v| v.parse().ok())
@@ -325,6 +328,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             },
         )?;
     }
+    sleep::watch(&handle);
     handle.insert_source(Timer::immediate(), |_, _, s| {
         s.tick();
         TimeoutAction::ToDuration(Duration::from_millis(500))

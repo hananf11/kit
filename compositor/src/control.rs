@@ -180,6 +180,7 @@ impl Demo {
                     self.start_locker();
                 }
             }
+            ("lid", _) => self.lid_closed(),
             ("volume", _) => {
                 let change = words.get(1).copied().unwrap_or_default();
                 if !["up", "down", "mute", "mic-mute"].contains(&change) {

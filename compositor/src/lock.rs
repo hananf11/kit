@@ -48,6 +48,7 @@ impl Demo {
     /// Runs twice a second: auto-lock, and a new lock screen if one dies while locked.
     pub(crate) fn tick(&mut self) {
         self.follow_theme();
+        self.sleep_tick();
         if let Some(child) = &mut self.locker
             && !matches!(child.try_wait(), Ok(None))
         {

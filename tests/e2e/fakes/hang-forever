@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stands in front of the lock screen and never lets it run: a lock screen that is stuck.
+exec sleep 3600
