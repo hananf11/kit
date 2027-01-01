@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Starts Kit as a real session on this machine's own screen, for a login screen to run. Unlike
+# scripts/try it uses your own Kit folders and your real password, never the demo's.
+# `scripts/session --print` shows what it would run and starts nothing.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+kit=$root/target/debug/kit
+compositor=$root/compositor/target/debug/kit-compositor
+print=
+[ "${1:-}" != --print ] || print=1
+
+if [ -z "$print" ] && [ -z "${KIT_SESSION_SKIP_BUILD:-}" ]; then
+  cargo build --locked -q
+  cargo build --locked -q --manifest-path compositor/Cargo.toml
+fi
+
+data=${XDG_DATA_HOME:-$HOME/.local/share}/kit
+start_shell=$data/start-shell
+
+# The lock screen checks the password with PAM, through the service named here. It is the one
+# swaylock installs; it includes the system's login rules. KIT_LOCK_AUTH is left unset so the lock
+# starter builds the real helper; the demo helper is never named here.
+export KIT_LOCK_SERVICE=${KIT_LOCK_SERVICE:-swaylock}
+# PAM answers "no" to every password for a service it has no file for, so a screen that locked
+# would never open. Better to refuse to start than to lock you out.
+pam_dir=${KIT_PAM_DIR:-/etc/pam.d}
+if [ -z "$print" ] && [ ! -e "$pam_dir/$KIT_LOCK_SERVICE" ]; then
+  echo "scripts/session: there is no PAM service '$KIT_LOCK_SERVICE' in $pam_dir, so no password" >&2
+  echo "would ever unlock the screen. Install swaylock (sudo dnf install swaylock), or add a" >&2
+  echo "service and name it with KIT_LOCK_SERVICE." >&2
+  exit 1
+fi
+export KIT_LOCK="env KIT_LOCK_DATA=${XDG_DATA_HOME:-$HOME/.local/share} KIT_LOCK_USER=$(id -un) $root/compositor/lock-client.sh"
+export KIT_SHELL=$start_shell
+export KIT_LIVE=$data/live.json
+export KIT_SETTINGS="$kit open settings"
+
+if [ -n "$print" ]; then
+  env | sort | grep -E '^KIT_' || true
+  echo "compositor: $compositor"
+  exit 0
+fi
+
+mkdir -p "$data"
+"$kit" init >/dev/null
+# `kit run` keeps the shell going, and restarts it when a setting or part changes.
+printf '#!/bin/sh\nexec "%s" run\n' "$kit" >"$start_shell"
+chmod +x "$start_shell"
+# Without this, some apps open on a desktop that is not there.
+unset DISPLAY WAYLAND_DISPLAY
+exec dbus-run-session "$compositor"

@@ -64,6 +64,12 @@ Settings → Power sets when the screen locks (1, 5 or 15 minutes, or never) and
 
 Power mode uses auto-cpufreq where it is running and power profiles otherwise. Changing auto-cpufreq's mode asks for an administrator password through `pkexec`; Kit cannot show that prompt yet, so a refused or failed change says only that the mode was not changed. Turning the screen off and what closing the lid does are not handled yet.
 
+Kit locks before the machine sleeps and when the lid closes. It asks logind (through `systemd-inhibit` and `gdbus`) to wait a few seconds, locks, then lets the machine sleep; if the lock screen is slow it lets the machine sleep after four seconds rather than hold it. If either tool is missing the log says so, and the screen may show for a moment when the machine wakes. The idle time counts time asleep, so a laptop shut for an hour is an hour idle. A lock screen that does not start is started again, and one that starts but never locks is replaced after 30 seconds.
+
+## Signing in
+
+Kit has no login screen of its own. `scripts/session` starts it as a session on the real screen, with your own Kit folders and your real password (checked by PAM through the `swaylock` service, which it refuses to start without). A login manager starts it: copy `scripts/kit.desktop` to `/usr/share/wayland-sessions/`, setting `Exec` to the full path of `scripts/session`, then choose Kit at the login screen. `scripts/session --print` shows what it would run and starts nothing. This has not been run on real hardware.
+
 ## Drives
 
 Plugged-in USB sticks, SD cards, external drives and discs appear in the status menu with an eject button. Kit never forces one: if files are open it says so. Phones, cameras and network shares are not handled.
@@ -147,8 +153,9 @@ A file that is not really a JPEG is reported and blocked instead.
 - One update per part and per release. Updates that depend on each other, and parts added by a newer release, are not handled yet.
 - No maximise or fullscreen, and no notification history.
 - Brightness, sound and Wi-Fi need `brightnessctl`, `pactl` and `nmcli`; there are no Bluetooth controls.
-- Power mode needs auto-cpufreq or power profiles; the screen does not turn off by itself, and there is no lock on suspend or lid close.
-- On a real screen: one screen only, and no sign-in entry.
+- Power mode needs auto-cpufreq or power profiles; the screen does not turn off by itself.
+- Lock on suspend and lid close, and starting Kit from a login screen (below), have only been tried with stand-ins for logind and with no real login screen. Try them on a spare machine first.
+- On a real screen: one screen only. Kit has no sign-in screen of its own; it is started from one (below).
 - Kit's compositor has no `kit safe` shortcut yet, and X11 apps do not run.
 
 ## Develop
